@@ -1,0 +1,20 @@
+# 运行时产物
+caipiao.exe
+caipiao.exe~
+*.exe
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# 前端依赖（web/dist 需提交，供 go:embed 直接构建）
+web/node_modules/
+
+# 工作区内部数据
+.workbuddy/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

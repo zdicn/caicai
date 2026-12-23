@@ -1,0 +1,383 @@
+<template>
+  <div class="page-enter">
+    <PageHeader :title="`留样核验 · ${strategyLabel}`" :subtitle="`每期留 ${pc} 注组号，下次开奖核验；参数可在首页「策略参数设置」调整`">
+      <template #actions>
+        <el-select v-model="rounds" size="small" style="width: 120px" @change="load">
+          <el-option label="连续 10 次" :value="10" />
+          <el-option label="连续 30 次" :value="30" />
+          <el-option label="连续 50 次" :value="50" />
+          <el-option label="连续 60 次" :value="60" />
+          <el-option label="连续 100 次" :value="100" />
+        </el-select>
+        <el-date-picker
+          v-model="fromDate"
+          type="date"
+          size="small"
+          value-format="YYYY-MM-DD"
+          placeholder="起始日期（默认末尾）"
+          clearable
+          style="width: 168px"
+          @change="load"
+        />
+        <el-button size="small" @click="load">重新核验</el-button>
+      </template>
+    </PageHeader>
+
+    <el-card style="margin-bottom: 16px">
+      <div class="verify-kpis" v-loading="loading">
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">中奖注数 / 留样总数</div>
+          <div class="verify-kpi__value">{{ s.won_picks }}<small> / {{ s.total_picks }}</small></div>
+          <div class="verify-kpi__sub">中奖率（注级正确率）{{ (s.hit_rate * 100).toFixed(1) }}%</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">至少一注中奖的期数</div>
+          <div class="verify-kpi__value">{{ s.won_rounds }}<small> / {{ result?.rounds ?? rounds }}</small></div>
+          <div class="verify-kpi__sub">期级中奖率 {{ (s.round_win_rate * 100).toFixed(1) }}%</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">头奖期数</div>
+          <div class="verify-kpi__value">{{ s.jackpot_rounds }}</div>
+          <div class="verify-kpi__sub">单注最高命中 {{ s.best_hit }} 个号</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">平均每注命中</div>
+          <div class="verify-kpi__value">{{ s.avg_hit.toFixed(2) }}<small> 个</small></div>
+          <div class="verify-kpi__sub">理论期望 {{ s.expected_per_pick.toFixed(2) }} 个</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">同口径随机基线</div>
+          <div class="verify-kpi__value">{{ s.random_avg_hit.toFixed(2) }}<small> 个</small></div>
+          <div class="verify-kpi__sub">差 {{ s.hit_diff >= 0 ? '+' : '' }}{{ s.hit_diff.toFixed(2) }} · z={{ s.hit_z.toFixed(2) }}</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">投入 / 实测奖金</div>
+          <div class="verify-kpi__value">¥{{ s.total_cost }}<small> / ¥{{ s.total_payout.toFixed(0) }}</small></div>
+          <div class="verify-kpi__sub">其中浮动奖参考 ¥{{ s.floating_payout.toFixed(0) }}</div>
+        </div>
+        <div class="verify-kpi">
+          <div class="verify-kpi__label">实测回报率（ROI）</div>
+          <div class="verify-kpi__value">{{ (s.actual_roi * 100).toFixed(1) }}<small>%</small></div>
+          <div class="verify-kpi__sub">理论 固定 {{ (s.fixed_roi * 100).toFixed(1) }}% / 含浮动 {{ (s.reference_roi * 100).toFixed(1) }}%</div>
+        </div>
+      </div>
+    </el-card>
+
+    <el-card style="margin-bottom: 16px" v-loading="loading">
+      <template #header>
+        <div class="card-header-inline">
+          <span>单式 vs 小复式 vs 大复式 · 同期留样对照</span>
+          <el-text type="info" size="small">复式提高期级中奖率，成本与期望奖金线性增加，回报率恒定</el-text>
+        </div>
+      </template>
+      <el-table :data="compoundRows" size="small">
+        <el-table-column prop="name" label="方案" width="150" />
+        <el-table-column prop="combos" label="每期注数" width="90" align="right" />
+        <el-table-column prop="cost" label="每期成本" width="95" align="right" />
+        <el-table-column prop="totalCost" label="累计投入" width="100" align="right" />
+        <el-table-column label="实测奖金" width="110" align="right">
+          <template #default="{ row }">¥{{ row.totalPayout.toFixed(0) }}</template>
+        </el-table-column>
+        <el-table-column label="实测回报率" width="110" align="right">
+          <template #default="{ row }">{{ (row.actualROI * 100).toFixed(1) }}%</template>
+        </el-table-column>
+        <el-table-column label="理论回报率（固定 / 参考）" width="170" align="right">
+          <template #default="{ row }">{{ (row.fixedROI * 100).toFixed(1) }}% / {{ (row.refROI * 100).toFixed(1) }}%</template>
+        </el-table-column>
+        <el-table-column label="实测期级中奖率" width="140" align="right">
+          <template #default="{ row }">{{ (row.actualRate * 100).toFixed(1) }}%（{{ row.wonRounds }}/{{ result?.rounds ?? rounds }} 期）</template>
+        </el-table-column>
+        <el-table-column label="理论期级中奖率" width="120" align="right">
+          <template #default="{ row }">{{ row.theoryRate === null ? '—' : (row.theoryRate * 100).toFixed(2) }}%</template>
+        </el-table-column>
+        <el-table-column prop="winTickets" label="中奖注数" width="95" align="right" />
+        <el-table-column prop="jackpotRounds" label="头奖期数" width="90" align="right" />
+        <el-table-column label="实测 / 理论" min-width="130">
+          <template #default="{ row }">
+            <span v-if="row.theoryRate === null">—</span>
+            <span v-else class="diff-num">
+              {{ row.actualRate >= row.theoryRate ? '+' : '' }}{{ ((row.actualRate - row.theoryRate) * 100).toFixed(1) }} pp（样本波动）
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="verify-rule verify-rule--note">
+        同一批 {{ result?.rounds ?? rounds }} 期真实开奖、同一套「仅用历史期号确定性抽样」的号池口径；小/大复式按精确组合枚举逐注核验。奖金按现行官方奖级计：固定奖为精确值，浮动奖按参考单注奖金估算（见「核验口径」），回报率＝实测奖金 ÷ 累计投入。实测与理论的偏差仅反映样本波动，不能据此推断下期走势。
+      </div>
+    </el-card>
+
+    <el-card style="margin-bottom: 16px">
+      <ChartGuide
+        :lead="`每一轮都在「当期开奖前」按「${strategyLabel}」策略留 ${pc} 注单式，再用当期真实开奖核对，连续做 ${result?.rounds ?? rounds} 次。它检验这套组号是否真的优于随机，不是对下期的预测。`"
+        :items="[
+          { term: '留样（开奖前）', desc: `第 i 轮只使用第 i 期之前的开奖记录生成 ${pc} 注，绝不使用当期开奖号；种子由上一期期号确定，结果可复现。` },
+          { term: '正确率定义', desc: `注级＝中奖注数 ÷ ${result?.summary.total_picks ?? rounds * pc} 注；期级＝至少 1 注中奖的期数 ÷ ${result?.rounds ?? rounds} 次。「中奖」按下方官方常规奖级表判定。` },
+          { term: '为什么看期级', desc: `单注等概率，注级中奖率由期望线性性决定，任何选号法都无法改变；多注覆盖（${pc} 注分散、小/大复式）能提高「至少一注中奖」的期级概率，代价是投入线性增加、每元期望奖金与回报率不变。` },
+          { term: '成本与回报率', desc: `成本＝注数 × ${TICKET_PRICE} 元；回报率（ROI）＝奖金 ÷ 成本。固定奖回报率由官方固定奖金与精确概率算出；含浮动参考回报率额外按标注的参考单注奖金估算一/二等奖，实际浮动奖由当期奖池与中奖注数决定。小/大复式与 ${pc} 注分散单式的理论回报率相同，差别只在胜负波动。` },
+          { term: '随机基线', desc: `同样 ${result?.rounds ?? rounds} 轮 × ${pc} 注，仅号码改为均匀随机抽取，用同批开奖核验；z 是逐轮「推荐 ${pc} 注合计命中 − 随机 ${pc} 注合计命中」的配对检验。` },
+        ]"
+        :note="result?.prize_rule || '每期独立随机，留样检验不产生预测能力；|z|≤2 表示与纯随机无显著差别。'"
+      />
+      <div ref="chartRef" style="height: 320px"></div>
+    </el-card>
+
+    <el-row :gutter="16" style="margin-bottom: 16px">
+      <el-col :span="12">
+        <el-card>
+          <template #header><span>奖级分布（{{ s.total_picks }} 注）</span></template>
+          <el-table :data="prizeRows" size="small" v-loading="loading">
+            <el-table-column prop="name" label="奖级" />
+            <el-table-column prop="count" label="注数" width="90" align="right" />
+            <el-table-column label="占比" width="100" align="right">
+              <template #default="{ row }">{{ (row.count / Math.max(1, s.total_picks) * 100).toFixed(1) }}%</template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-col>
+      <el-col :span="12">
+        <el-card>
+          <template #header><span>核验口径</span></template>
+          <div class="verify-rule">{{ result?.prize_rule || '加载中…' }}</div>
+            <div class="verify-rule verify-rule--note">
+            统计区间：{{ windowStore.current.label }} · 核验 {{ result?.from }} ~ {{ result?.to }}（连续 {{ result?.rounds ?? rounds }} 期）。<br />
+            策略：{{ strategyLabel }} · {{ pc }} 注<template v-if="strategyStore.config.distinct_extra"> · 副球位去重（蓝球/后区/特别号不重复）</template> · 和值 ±{{ strategyStore.config.sum_sigma }}σ / 跨度 {{ (strategyStore.config.span_quantile_lo * 100).toFixed(0) }}%~{{ (strategyStore.config.span_quantile_hi * 100).toFixed(0) }}% 分位。中奖率只描述上述 {{ result?.rounds ?? rounds }} 次的留样表现；样本量小、随机波动大，单次结果不能证明策略有效。<br />
+            <template v-if="odds?.payout">奖金口径：{{ odds.payout.floating_assumptions }} 单注期望奖金 ¥{{ odds.payout.expected_payout_per_ticket.toFixed(2) }}，官方奖金计提 {{ (odds.payout.official_return_rate * 100).toFixed(0) }}%。</template>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-card>
+      <template #header>
+        <span>逐期核验明细 · 点击行展开 {{ pc }} 注号码</span>
+      </template>
+      <el-table :data="result?.periods || []" size="small" v-loading="loading" row-key="index" style="width: 100%">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div class="verify-picks">
+              <div class="verify-pick" v-for="(p, i) in row.picks" :key="i">
+                <span class="verify-pick__idx">#{{ i + 1 }}</span>
+                <span class="verify-pick__nums">
+                  <span v-for="(g, gi) in p.groups" :key="gi" class="verify-pick__group">
+                    <span class="ball-num" :class="gi === 0 ? 'ball-num--red' : 'ball-num--blue'">{{ pad(g[0] ?? 0) }}</span>
+                    <template v-for="(n, ni) in g.slice(1)" :key="ni">
+                      <span class="ball-num" :class="gi === 0 ? 'ball-num--red' : 'ball-num--blue'">{{ pad(n) }}</span>
+                    </template>
+                  </span>
+                </span>
+                <span class="verify-pick__hit">主 {{ p.main_hit }}<template v-if="p.extra_hit"> + 副 {{ p.extra_hit }}</template> = {{ p.hit }}</span>
+                <el-tag :type="p.rank > 0 ? 'success' : 'info'" size="small">{{ p.prize }}<template v-if="p.rank > 0"> · ¥{{ p.payout.toFixed(0) }}{{ p.floating ? '（参考）' : '' }}</template></el-tag>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="index" label="#" width="52" align="center" />
+        <el-table-column prop="issue" label="期号" width="96" />
+        <el-table-column prop="date" label="日期" width="110" />
+        <el-table-column label="当期开奖" min-width="220">
+          <template #default="{ row }">
+            <span v-for="(g, gi) in row.actual" :key="gi" class="verify-pick__group">
+              <span class="ball-num" :class="gi === 0 ? 'ball-num--red' : 'ball-num--blue'">{{ pad(g[0] ?? 0) }}</span>
+              <template v-for="(n, ni) in g.slice(1)" :key="ni">
+                <span class="ball-num" :class="gi === 0 ? 'ball-num--red' : 'ball-num--blue'">{{ pad(n) }}</span>
+              </template>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="train_draws" label="留样时用历史" width="110" align="right" />
+        <el-table-column :label="`${pc} 注最好结果`" width="130" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.won ? 'success' : 'info'" size="small">{{ row.best_prize || '未中奖' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="best_hit" label="最高命中" width="90" align="right" />
+        <el-table-column :label="`随机基线 ${pc} 注均值`" width="140" align="right">
+          <template #default="{ row }">{{ (row.random_hits / Math.max(1, pc)).toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="投入 / 奖金" width="120" align="right">
+          <template #default="{ row }">¥{{ row.cost }} / ¥{{ row.payout.toFixed(0) }}</template>
+        </el-table-column>
+        <el-table-column v-for="(tier, ti) in result?.compound || []" :key="tier.key" :label="`${tier.name}（¥${tier.cost_per_draw}）`" width="180" align="right">
+          <template #default="{ row }">
+            <template v-if="row.compound?.[ti]">
+              <el-tag :type="row.compound[ti].won ? 'success' : 'info'" size="small" effect="plain">
+                中 {{ row.compound[ti].win_tickets }} 注 · ¥{{ row.compound[ti].payout.toFixed(0) }} · {{ row.compound[ti].best_prize || '未中' }}
+              </el-tag>
+            </template>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import * as echarts from 'echarts'
+import { api, type VerifyResult, type CompoundOddsResult } from '@/api'
+import { TICKET_PRICE, ticketCost } from '@/domain/lottery'
+import { useLotteryStore } from '@/stores/lottery'
+import { useStatsWindowStore } from '@/stores/statsWindow'
+import { useStrategyStore } from '@/stores/strategy'
+import { STRATEGY_LABELS } from '@/domain/strategy'
+import { useChartTheme, tooltipStyle } from '@/composables/useChartTheme'
+import PageHeader from '@/components/PageHeader.vue'
+import ChartGuide from '@/components/ChartGuide.vue'
+import { PALETTE } from '@/utils/chartPalette'
+
+const lotteryStore = useLotteryStore()
+const windowStore = useStatsWindowStore()
+const strategyStore = useStrategyStore()
+const { getTheme, isDark } = useChartTheme()
+const code = computed(() => lotteryStore.currentCode)
+const pc = computed(() => result.value?.pick_count ?? strategyStore.config.pick_count)
+const strategyLabel = computed(() => STRATEGY_LABELS[result.value?.strategy_config?.strategy ?? strategyStore.config.strategy])
+const route = useRoute()
+const initRounds = Number(route.query.rounds)
+const rounds = ref([10, 30, 50, 60, 100].includes(initRounds) ? initRounds : 30)
+const initStart = typeof route.query.start_date === 'string' ? route.query.start_date : ''
+const fromDate = ref<string | null>(/^\d{4}-\d{2}-\d{2}$/.test(initStart) ? initStart : null)
+const result = ref<VerifyResult | null>(null)
+const odds = ref<CompoundOddsResult | null>(null)
+const loading = ref(false)
+const chartRef = ref<HTMLElement>()
+let chart: echarts.ECharts | null = null
+let seq = 0
+
+const s = computed(() => result.value?.summary || {
+  total_picks: 0, won_picks: 0, won_rounds: 0, hit_rate: 0, round_win_rate: 0,
+  jackpot_rounds: 0, best_hit: 0, avg_hit: 0, expected_per_pick: 0,
+  random_avg_hit: 0, random_hit_rate: 0, hit_diff: 0, hit_z: 0, prize_counts: {},
+  total_cost: 0, total_payout: 0, floating_payout: 0, actual_roi: 0,
+  fixed_roi: odds.value?.payout?.fixed_roi ?? 0, reference_roi: odds.value?.payout?.reference_roi ?? 0,
+})
+const prizeRows = computed(() =>
+  Object.entries(s.value.prize_counts)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+)
+const compoundRows = computed(() => {
+  const singleP = odds.value?.tiers?.[0]?.single_any_prize_prob ?? 0
+  const singleTheory = singleP > 0 ? 1 - Math.pow(1 - singleP, pc.value) : null
+  const p = odds.value?.payout
+  const rows: {
+    name: string; combos: number; cost: number; totalCost: number; totalPayout: number
+    actualROI: number; fixedROI: number; refROI: number
+    actualRate: number; theoryRate: number | null
+    wonRounds: number; winTickets: number; jackpotRounds: number
+  }[] = [
+    {
+      name: `${pc.value} 注单式（${strategyLabel.value}）`, combos: pc.value, cost: ticketCost(pc.value),
+      totalCost: s.value.total_cost, totalPayout: s.value.total_payout,
+      actualROI: s.value.actual_roi, fixedROI: p?.fixed_roi ?? 0, refROI: p?.reference_roi ?? 0,
+      actualRate: s.value.round_win_rate, theoryRate: singleTheory,
+      wonRounds: s.value.won_rounds, winTickets: s.value.won_picks, jackpotRounds: s.value.jackpot_rounds,
+    },
+  ]
+  for (const c of result.value?.compound || []) {
+    rows.push({
+      name: c.name, combos: c.combos, cost: c.cost_per_draw,
+      totalCost: c.total_cost, totalPayout: c.total_payout,
+      actualROI: c.actual_roi, fixedROI: c.fixed_roi, refROI: c.reference_roi,
+      actualRate: c.round_win_rate, theoryRate: c.theoretical_any_prob,
+      wonRounds: c.won_rounds, winTickets: c.win_tickets, jackpotRounds: c.jackpot_rounds,
+    })
+  }
+  return rows
+})
+function pad(n: number) { return String(n).padStart(2, '0') }
+
+async function load() {
+  if (!code.value) return
+  const cur = ++seq
+  loading.value = true
+  try {
+    const [res, oddsRes] = await Promise.all([
+      api.verify({
+        lottery_code: code.value,
+        rounds: rounds.value,
+        config: strategyStore.configJSON,
+        ...(fromDate.value ? { start_date: fromDate.value } : {}),
+      }),
+      api.compoundOdds(code.value).catch(() => null),
+    ])
+    if (cur !== seq) return
+    result.value = res
+    odds.value = oddsRes
+    await nextTick()
+    renderChart()
+  } finally {
+    if (cur === seq) loading.value = false
+  }
+}
+
+function renderChart() {
+  if (!chartRef.value || !result.value) return
+  if (!chart) chart = echarts.init(chartRef.value)
+  const theme = getTheme()
+  const periods = result.value.periods
+  chart.setOption({
+    title: { text: `逐轮命中对比（每轮 ${pc.value} 注）`, left: 'center', textStyle: { fontSize: 14, color: theme.textColor } },
+    tooltip: { trigger: 'axis', ...tooltipStyle(isDark.value) },
+    legend: { data: ['留样最高命中', '留样平均命中', '随机基线平均命中'], bottom: 0, textStyle: { color: theme.textColor } },
+    grid: { left: 50, right: 20, top: 40, bottom: 50 },
+    xAxis: { type: 'category', name: '核验次序', data: periods.map((p) => `#${p.index}`), axisLabel: { color: theme.textColor }, nameTextStyle: { color: theme.textColor } },
+    yAxis: { type: 'value', name: '命中号数', nameTextStyle: { color: theme.textColor }, axisLabel: { color: theme.textColor }, splitLine: { lineStyle: { color: theme.splitLineColor } } },
+    series: [
+      {
+        name: '留样最高命中', type: 'bar',
+        data: periods.map((p) => p.best_hit),
+        itemStyle: { color: PALETTE.amber },
+      },
+      {
+        name: '留样平均命中', type: 'line', smooth: true, symbolSize: 5,
+        data: periods.map((p) => +(p.picks.reduce((a, b) => a + b.hit, 0) / Math.max(1, p.picks.length)).toFixed(2)),
+        itemStyle: { color: PALETTE.green },
+      },
+      {
+        name: '随机基线平均命中', type: 'line', smooth: true, symbolSize: 5,
+        data: periods.map((p) => +(p.random_hits / Math.max(1, pc.value)).toFixed(2)),
+        itemStyle: { color: PALETTE.neutral },
+        lineStyle: { type: 'dashed' },
+      },
+    ],
+  }, true)
+}
+
+function onResize() { chart?.resize() }
+onMounted(async () => {
+  await lotteryStore.load()
+  load()
+  window.addEventListener('resize', onResize)
+})
+watch([code, () => windowStore.window, () => strategyStore.configJSON], () => load())
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  chart?.dispose()
+  chart = null
+})
+</script>
+
+<style scoped>
+.verify-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.verify-kpi { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+.verify-kpi__label { font-size: var(--fs-xs); color: var(--color-muted); letter-spacing: 0.02em; }
+.verify-kpi__value { margin-top: 6px; font-family: var(--font-mono); font-size: var(--fs-xl); font-weight: 700; color: var(--color-text); }
+.verify-kpi__value small { font-size: var(--fs-sm); font-weight: 500; color: var(--color-muted); }
+.verify-kpi__sub { margin-top: 4px; font-size: var(--fs-xs); color: var(--color-muted); }
+.verify-picks { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.verify-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: var(--fs-xs); }
+.verify-pick__idx { font-family: var(--font-mono); color: var(--color-muted); width: 28px; }
+.verify-pick__nums { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.verify-pick__group { display: inline-flex; gap: 3px; margin-right: 5px; }
+.verify-pick__group + .verify-pick__group { padding-left: 6px; border-left: 1px solid var(--color-border); }
+.verify-pick__hit { font-family: var(--font-mono); color: var(--color-text); }
+.verify-rule { font-size: var(--fs-sm); line-height: 1.7; color: var(--color-text); }
+.verify-rule--note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: var(--fs-xs); }
+.card-header-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.diff-num { color: var(--color-muted); font-family: var(--font-mono); }
+:deep(.ball-num + .ball-num) { margin-left: 0; }
+@media (max-width: 1100px) { .verify-kpis { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { .verify-kpis { grid-template-columns: 1fr; } }
+</style>

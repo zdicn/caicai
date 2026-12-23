@@ -1,0 +1,505 @@
+import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import type { StrategyConfig } from '@/domain/strategy'
+
+const http = axios.create({
+  baseURL: '/api/v1',
+  timeout: 30000,
+})
+
+// 统计类接口统一注入全局统计区间（window），保持所有分析页口径一致
+let activeWindow: () => string = () => 'effective'
+export function setWindowProvider(fn: () => string) {
+  activeWindow = fn
+}
+export function getActiveWindow(): string {
+  return activeWindow()
+}
+http.interceptors.request.use((config) => {
+  if (config.url?.startsWith('/stats/')) {
+    config.params = { window: activeWindow(), ...config.params }
+  }
+  return config
+})
+
+http.interceptors.response.use(
+  (res) => {
+    const body = res.data
+    if (body && body.code !== 0) {
+      ElMessage.error(body.message || '请求失败')
+      return Promise.reject(new Error(body.message))
+    }
+    return body.data
+  },
+  (err) => {
+    ElMessage.error(err.message || '网络错误')
+    return Promise.reject(err)
+  }
+)
+
+export interface Lottery {
+  code: string
+  name: string
+  source: string
+  sort: number
+  effective_from: string
+  balls: { name: string; count: number; max: number; min: number }[]
+}
+
+export interface Draw {
+  id: number
+  lottery_code: string
+  issue: string
+  draw_date: string
+  numbers: string
+  special: string
+  raw: string
+}
+
+export interface BallStat {
+  number: number
+  count: number
+  frequency: number
+  current_omit: number
+  max_omit: number
+  avg_omit: number
+  heat_level: 'hot' | 'warm' | 'cold'
+}
+
+export interface StatsResult {
+  lottery_code: string
+  lottery_name: string
+  total_draws: number
+  position: number
+  balls: BallStat[]
+}
+
+export interface TrendPos {
+  position: number
+  name: string
+  numbers: number[]
+  rows: { issue: string; date: string; numbers: number[] }[]
+}
+
+export interface TrendResult {
+  lottery_code: string
+  lottery_name: string
+  total_draws: number
+  positions: TrendPos[]
+}
+
+export interface TimePoint {
+  label: string
+  draws: number
+  sum_avg: number
+  span_avg: number
+  odd_ratio: number
+  big_ratio: number
+}
+export interface TimeTheory {
+  sum_mean: number
+  sum_sigma: number
+  span_mean: number
+  odd_mean: number
+  big_mean: number
+}
+export interface TimeTrendResult {
+  lottery_code: string
+  lottery_name: string
+  scope: string        // year / month / recent30 / recent100 / day
+  range_label: string  // "2026年" / "2026-12" / "近 30 期" / "2026-12-23"
+  anchor_date: string  // 最新开奖日期
+  bucket: string       // month / window / issue
+  bucket_label: string // "月" / "每5期" / "每10期" / "期"
+  total_draws: number  // 范围内期数
+  theory: TimeTheory   // 理论基线
+  points: TimePoint[]
+}
+
+export interface ShapeDist { label: string; count: number; ratio: number }
+export interface ShapeResult {
+  lottery_code: string
+  total_draws: number
+  shape_dist: ShapeDist[]
+  size_dist: ShapeDist[]
+  odd_avg: number
+  big_avg: number
+}
+
+export interface ComboItem { label: string; count: number; ratio: number }
+export interface ComboResult {
+  lottery_code: string
+  total_draws: number
+  consecutive: ComboItem[]
+  repeat: ComboItem[]
+  span: ComboItem[]
+}
+
+export interface ChiSqDetail {
+  number: number
+  count: number
+  expected: number
+  deviation: number
+  z_score: number
+}
+export interface ChiSquareResult {
+  lottery_code: string
+  position: number
+  total_draws: number
+  total_obs: number
+  expected: number
+  chi_sq: number
+  df: number
+  p_value: number
+  conclusion: string
+  balls: ChiSqDetail[]
+}
+
+export interface BallDeviation {
+  number: number
+  count: number
+  expected: number
+  ratio: number
+  deviation: number
+  heat_level: 'hot' | 'warm' | 'cold'
+}
+export interface DeviationResult {
+  lottery_code: string
+  total_draws: number
+  balls: BallDeviation[]
+}
+
+export interface RollingBall {
+  number: number
+  rates: number[]
+  avg: number
+}
+export interface RollingResult {
+  lottery_code: string
+  total_draws: number
+  window_size: number
+  balls: RollingBall[]
+}
+
+export interface SumDistResult {
+  lottery_code: string
+  total_draws: number
+  sum_dist: ComboItem[]
+  span_dist: ComboItem[]
+  sum_mean: number
+  sum_theoret: number
+  span_mean: number
+  span_std: number
+}
+
+export interface BacktestRow { issue: string; date: string; hit: number; tick: number[] }
+export interface BacktestSummary { total_tickets: number; avg_hit: number; max_hit: number; full_count: number }
+export interface BacktestResult {
+  lottery_code: string
+  total_draws: number
+  train_periods: number
+  test_periods: number
+  strategy: string
+  theoret: number
+  summary: BacktestSummary
+  dist: ComboItem[]
+  per_period: BacktestRow[]
+}
+
+export interface VerifyPick {
+  groups: number[][]
+  main_hit: number
+  extra_hit: number
+  hit: number
+  prize: string
+  rank: number
+  payout: number
+  floating: boolean
+}
+export interface CompoundRoundStat {
+  key: string
+  name: string
+  combos: number
+  cost: number
+  payout: number
+  floating_payout: number
+  win_tickets: number
+  best_prize: string
+  best_rank: number
+  won: boolean
+  jackpot: boolean
+}
+export interface CompoundVerifyTier {
+  key: string
+  name: string
+  combos: number
+  cost_per_draw: number
+  total_tickets: number
+  win_tickets: number
+  hit_rate: number
+  won_rounds: number
+  round_win_rate: number
+  jackpot_rounds: number
+  theoretical_any_prob: number
+  theoretical_jackpot_prob: number
+  total_cost: number
+  total_payout: number
+  floating_payout: number
+  actual_roi: number
+  fixed_roi: number
+  reference_roi: number
+  expected_payout: number
+}
+export interface VerifyRound {
+  index: number
+  issue: string
+  date: string
+  train_draws: number
+  actual: number[][]
+  picks: VerifyPick[]
+  best_hit: number
+  best_prize: string
+  won: boolean
+  random_hits: number
+  cost: number
+  payout: number
+  floating_payout: number
+  compound?: CompoundRoundStat[]
+}
+export interface VerifySummary {
+  total_picks: number
+  won_picks: number
+  won_rounds: number
+  hit_rate: number
+  round_win_rate: number
+  jackpot_rounds: number
+  best_hit: number
+  avg_hit: number
+  expected_per_pick: number
+  random_avg_hit: number
+  random_hit_rate: number
+  hit_diff: number
+  hit_z: number
+  prize_counts: Record<string, number>
+  total_cost: number
+  total_payout: number
+  floating_payout: number
+  actual_roi: number
+  fixed_roi: number
+  reference_roi: number
+}
+export interface VerifyResult {
+  lottery_code: string
+  lottery_name: string
+  window: string
+  strategy: string
+  strategy_config: StrategyConfig
+  pick_count: number
+  rounds: number
+  total_draws: number
+  from: string
+  to: string
+  prize_rule: string
+  summary: VerifySummary
+  periods: VerifyRound[]
+  compound?: CompoundVerifyTier[]
+}
+
+export interface PrizeLevel {
+  rank: number
+  name: string
+  condition: string
+  amount: number
+  floating: boolean
+  prob: number
+  contribution: number
+}
+export interface PayoutResult {
+  lottery_code: string
+  lottery_name: string
+  price_per_ticket: number
+  official_return_rate: number
+  current_prize_rate: number
+  fixed_roi: number
+  reference_roi: number
+  expected_payout_per_ticket: number
+  any_prize_prob: number
+  floating_assumptions: string
+  note: string
+  levels: PrizeLevel[]
+}
+export interface CompoundOddsTier {
+  key: string
+  name: string
+  pool_sizes: number[]
+  pick_counts: number[]
+  combos: number
+  cost: number
+  jackpot_prob: number
+  jackpot_odds: number
+  any_prize_prob: number
+  single_jackpot_prob: number
+  single_any_prize_prob: number
+  lift: number
+  expected_win_tickets: number
+  expected_payout: number
+  fixed_roi: number
+  reference_roi: number
+  breakeven_text: string
+  approx: boolean
+}
+export interface CompoundOddsResult {
+  lottery_code: string
+  lottery_name: string
+  total_combos: number
+  positional: boolean
+  price_rule: string
+  tiers: CompoundOddsTier[]
+  payout: PayoutResult
+  note: string
+}
+
+export interface SimulateSummary { avg_hit: number; min_hit: number; max_hit: number }
+export interface SimulateResult {
+  lottery_code: string
+  sims: number
+  per_draw: number
+  max_number: number
+  theoret: number
+  summary: SimulateSummary
+  dist: ComboItem[]
+}
+
+export interface AuditCheck {
+  key: string
+  name: string
+  statistic: number
+  p_value: number
+  adjusted_p: number
+  significant: boolean
+  detail: string
+}
+export interface AuditResult {
+  lottery_code: string
+  lottery_name: string
+  window: string
+  from: string
+  to: string
+  total_draws: number
+  effective_from: string
+  min_detectable_deviation: number
+  checks: AuditCheck[]
+  conclusion: string
+}
+
+export interface StateTheory {
+  sum_mean: number; sum_sigma: number
+  span_mean: number; span_sigma: number
+  odd_mean: number; odd_sigma: number
+  big_mean: number; big_sigma: number
+}
+
+export interface StatePoint {
+  issue: string; date: string
+  sum: number; span: number; odd: number; big: number
+  sum_z: number; span_z: number; odd_z: number; big_z: number
+}
+
+export interface ScopeResult {
+  lottery_code: string
+  window: string
+  total_draws: number
+  from: string
+  to: string
+  latest_issue: string
+  latest_date: string
+  effective_from: string
+}
+
+export interface StateResult {
+  lottery_code: string; window: string; limit: number
+  total_draws: number; shown: number; from: string; to: string
+  theory: StateTheory
+  points: StatePoint[]
+  current: StatePoint
+  summary: {
+    sum_avg: number; span_avg: number; odd_avg: number; big_avg: number
+    sum_z: number; span_z: number; odd_z: number; big_z: number
+    beyond_1: number; beyond_2: number; streak: number; streak_z: number
+  }
+}
+
+export interface PageResult<T> { list: T[]; total: number; page: number; page_size: number }
+
+export interface FetchLog {
+  id: number
+  lottery_code: string
+  trigger: string
+  status: 'ok' | 'error'
+  fetched: number
+  inserted: number
+  skipped: number
+  invalid: number
+  latest_issue: string
+  latest_date: string
+  message: string
+  created_at: string
+}
+
+export interface AutoStatus {
+  running: boolean
+  last_run_at: string
+  last_error: string
+  results: Record<string, { total: number; inserted: number; skipped: number; latest_issue: string; latest_date: string }>
+}
+
+export const api = {
+  lotteries: () => http.get<never, Lottery[]>('/lotteries'),
+  draws: (params: any) => http.get<never, PageResult<Draw>>('/draws', { params }),
+  recent: (code: string, limit = 10) => http.get<never, Draw[]>('/draws/recent', { params: { lottery_code: code, limit } }),
+  importCSV: (code: string, file: File) => {
+    const fd = new FormData()
+    fd.append('lottery_code', code)
+    fd.append('file', file)
+    return http.post<never, any>('/draws/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  deleteDraw: (id: number) => http.delete<never, any>(`/draws/${id}`),
+  deleteBatch: (code: string) => http.delete<never, any>('/draws/batch', { params: { lottery_code: code } }),
+  check: (code: string) => http.get<never, any>('/draws/check', { params: { lottery_code: code } }),
+  fetchDraws: (code: string, limit = 30) => {
+    const fd = new FormData()
+    fd.append('lottery_code', code)
+    return http.post<never, any>('/draws/fetch', fd, { params: { limit }, headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  sources: () => http.get<never, any[]>('/draws/sources'),
+  fetchLogs: () => http.get<never, FetchLog[]>('/draws/fetch/logs'),
+  autoStatus: () => http.get<never, AutoStatus>('/draws/auto/status'),
+  autoUpdate: () => http.post<never, AutoStatus>('/draws/auto/update'),
+  backfill: () => http.post<never, any>('/draws/auto/backfill', {}, { timeout: 300000 }),
+  frequency: (params: any) => http.get<never, StatsResult>('/stats/frequency', { params }),
+  omission: (params: any) => http.get<never, StatsResult>('/stats/omission', { params }),
+  heat: (params: any) => http.get<never, StatsResult>('/stats/heat', { params }),
+  trend: (params: any) => http.get<never, TrendResult>('/stats/trend', { params }),
+  trendTime: (params: any) => http.get<never, TimeTrendResult>('/stats/trend/time', { params }),
+  shape: (params: any) => http.get<never, ShapeResult>('/stats/shape', { params }),
+  combo: (params: any) => http.get<never, ComboResult>('/stats/combo', { params }),
+  chisq: (params: any) => http.get<never, ChiSquareResult>('/stats/chisq', { params }),
+  deviation: (params: any) => http.get<never, DeviationResult>('/stats/deviation', { params }),
+  rolling: (params: any) => http.get<never, RollingResult>('/stats/rolling', { params }),
+  sumdist: (params: any) => http.get<never, SumDistResult>('/stats/sumdist', { params }),
+  backtest: (params: any) => http.get<never, BacktestResult>('/stats/backtest', { params }),
+  verify: (params: any) => http.get<never, VerifyResult>('/stats/verify', { params }),
+  simulate: (params: any) => http.get<never, SimulateResult>('/stats/simulate', { params }),
+  audit: (params: any) => http.get<never, AuditResult>('/stats/audit', { params }),
+  state: (params: any) => http.get<never, StateResult>('/stats/state', { params }),
+  scope: (params: any) => http.get<never, ScopeResult>('/stats/scope', { params }),
+  compoundOdds: (code: string) => http.get<never, CompoundOddsResult>('/stats/compound-odds', { params: { lottery_code: code } }),
+  payout: (code: string) => http.get<never, PayoutResult>('/stats/payout', { params: { lottery_code: code } }),
+  exportURL: (path: string, params: any) => {
+    const merged = path.startsWith('stats/') ? { window: activeWindow(), ...params } : params
+    const qs = new URLSearchParams(merged as any).toString()
+    return `/api/v1/${path}?${qs}`
+  },
+}
+
+export default http

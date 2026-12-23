@@ -10,7 +10,7 @@ import (
 )
 
 // Setup 注册全部路由
-func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandler, lotteryH *handler.LotteryHandler, webFS fs.FS) {
+func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandler, lotteryH *handler.LotteryHandler, ledgerH *handler.LedgerHandler, webFS fs.FS) {
 	// API
 	api := r.Group("/api/v1")
 	{
@@ -47,10 +47,16 @@ func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandl
 		api.GET("/stats/state", statsH.State)
 		api.GET("/stats/audit", statsH.Audit)
 		api.GET("/stats/scope", statsH.Scope)
+		api.GET("/stats/cover-lab", statsH.CoverLab)
 		api.GET("/stats/compound-odds", statsH.CompoundOdds)
 		api.GET("/stats/payout", statsH.Payout)
 		api.GET("/stats/export", statsH.ExportStats)
 		api.GET("/stats/cache", statsH.CacheStats)
+
+		api.GET("/ledger/summary", ledgerH.Summary)
+		api.GET("/ledger/entries", ledgerH.Entries)
+		api.POST("/ledger/freeze", ledgerH.Freeze)
+		api.POST("/ledger/settle", ledgerH.Settle)
 	}
 
 	// 前端静态资源（go:embed 内嵌）

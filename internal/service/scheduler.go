@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"caipiao/internal/repository"
+	"caipiao/internal/strategy"
 )
 
 // Scheduler 数据自动更新调度器
@@ -18,9 +19,11 @@ import (
 //   - 单飞锁：同一时刻只允许一轮抓取，手动/定时/启动补抓互斥
 //   - 彩种间串行 + 间隔，避免触发官网限流
 type Scheduler struct {
-	draws *DrawService
-	flog  *repository.FetchLogRepo
-	cfg   SchedulerConfig
+	draws     *DrawService
+	flog      *repository.FetchLogRepo
+	cfg       SchedulerConfig
+	ledger    *LedgerService  // 前瞻台账（可为 nil）
+	ledgerCfg strategy.Config // 冻结方案使用的策略参数
 
 	mu   sync.Mutex
 	once bool // 单飞：是否有抓取在进行
@@ -31,19 +34,19 @@ type Scheduler struct {
 
 // SchedulerConfig 调度配置
 type SchedulerConfig struct {
-	Enabled    bool   // 是否启用定时自动更新
-	DailyTime  string // 每日抓取时刻 HH:MM（本地时区）
-	Limit      int    // 每次抓取期数（增量更新：官网只返回最近 N 期）
-	CatchUpGap time.Duration
-	MaxBackfill int   // 历史回补上限（每彩种最多入库期数）
+	Enabled     bool   // 是否启用定时自动更新
+	DailyTime   string // 每日抓取时刻 HH:MM（本地时区）
+	Limit       int    // 每次抓取期数（增量更新：官网只返回最近 N 期）
+	CatchUpGap  time.Duration
+	MaxBackfill int // 历史回补上限（每彩种最多入库期数）
 }
 
 // UpdateState 最近一轮自动更新的状态（内存态）
 type UpdateState struct {
-	Running   bool                        `json:"running"`   // 是否正在抓取
-	LastRunAt string                      `json:"last_run_at"` // 最近一轮开始时间（RFC3339）
-	LastError string                      `json:"last_error"`  // 最近一轮错误（空为正常）
-	Results   map[string]*FetchResult     `json:"results"`     // 彩种 → 最近一轮结果
+	Running   bool                    `json:"running"`     // 是否正在抓取
+	LastRunAt string                  `json:"last_run_at"` // 最近一轮开始时间（RFC3339）
+	LastError string                  `json:"last_error"`  // 最近一轮错误（空为正常）
+	Results   map[string]*FetchResult `json:"results"`     // 彩种 → 最近一轮结果
 }
 
 // NewScheduler 创建调度器（不自动启动）
@@ -57,7 +60,13 @@ func NewScheduler(draws *DrawService, flog *repository.FetchLogRepo, cfg Schedul
 	if cfg.MaxBackfill <= 0 {
 		cfg.MaxBackfill = 5000
 	}
-	return &Scheduler{draws: draws, flog: flog, cfg: cfg, state: UpdateState{Results: map[string]*FetchResult{}}}
+	return &Scheduler{draws: draws, flog: flog, cfg: cfg, ledgerCfg: strategy.Default(), state: UpdateState{Results: map[string]*FetchResult{}}}
+}
+
+// SetLedger 注入前瞻台账钩子：每轮抓取结束后自动结算旧方案并冻结当前 cutoff 的下一期
+func (s *Scheduler) SetLedger(l *LedgerService, cfg strategy.Config) {
+	s.ledger = l
+	s.ledgerCfg = cfg.Normalize()
 }
 
 // Start 启动后台调度循环（非阻塞）
@@ -161,6 +170,11 @@ func (s *Scheduler) runAll(trigger string) {
 		}
 		s.setState(func(st *UpdateState) { st.Results[code] = res })
 	}
+	if s.ledger != nil {
+		if err := s.ledger.SettleAndFreeze(s.ledgerCfg); err != nil {
+			log.Printf("[ledger] 自动结算/冻结失败: %v", err)
+		}
+	}
 	log.Printf("[auto-update] %s 轮完成：%d 个彩种", trigger, len(codes))
 }
 
@@ -240,4 +254,3 @@ func (s *Scheduler) Backfill() (map[string]*FetchResult, error) {
 	log.Printf("[auto-update] 历史回补完成：%d 个彩种", len(results))
 	return results, err
 }
-

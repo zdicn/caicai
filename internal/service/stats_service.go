@@ -517,5 +517,28 @@ func (s *StatsService) Verify(req stats.StatsRequest, rounds int, fromDate strin
 	return res, nil
 }
 
+// CoverLab 旋转矩阵缩水覆盖对照实验（带缓存）
+func (s *StatsService) CoverLab(req stats.CoverLabRequest) (*stats.CoverLabResult, error) {
+	key := cache.MakeKey(req.LotteryCode, "cover-lab", map[string]string{
+		"rounds": fmt.Sprintf("%d", req.Rounds), "start": req.FromDate,
+		"pool": fmt.Sprintf("%d", req.PoolSize), "budget": fmt.Sprintf("%d", req.TicketBudget),
+		"keep": fmt.Sprintf("%d", req.KeepMain), "mode": req.PoolMode,
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.CoverLabResult), nil
+	}
+	draws, cfg, err := s.load(stats.StatsRequest{LotteryCode: req.LotteryCode})
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.CoverLab(draws, cfg.Balls, req)
+	if err != nil {
+		return nil, err
+	}
+	res.LotteryName = cfg.Name
+	s.cache.Set(key, res)
+	return res, nil
+}
+
 // 时间工具：避免 service 直接依赖 time（保留以便扩展）
 var _ = time.Now

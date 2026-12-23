@@ -63,6 +63,57 @@
       </div>
     </el-card>
 
+    <el-card v-if="result" style="margin-bottom: 16px" v-loading="loading">
+      <template #header>
+        <div class="card-header-inline">
+          <span>稳健统计推断 · 是否真的优于随机</span>
+          <el-tag :type="inf.significant ? 'warning' : 'success'" size="small" effect="plain">
+            {{ inf.significant ? '检出显著差异' : '未检出显著差异' }}
+          </el-tag>
+        </div>
+      </template>
+      <div class="inference-grid">
+        <div class="inference-cell">
+          <div class="inference-cell__label">期级中奖率 95% Wilson 区间</div>
+          <div class="inference-cell__value">{{ fmtPctCI(inf.wilson_round_win_ci) }}</div>
+          <div class="inference-cell__sub">随机基线 {{ fmtPctCI(inf.random_round_win_ci) }}</div>
+        </div>
+        <div class="inference-cell">
+          <div class="inference-cell__label">期级配对 McNemar 精确检验</div>
+          <div class="inference-cell__value">p = {{ inf.mcnemar_p.toFixed(4) }}</div>
+          <div class="inference-cell__sub">推荐独中 {{ inf.mcnemar_b }} 期 / 随机独中 {{ inf.mcnemar_c }} 期</div>
+        </div>
+        <div class="inference-cell">
+          <div class="inference-cell__label">命中差区块 Bootstrap 95% 区间</div>
+          <div class="inference-cell__value">{{ fmtDiffCI(inf.bootstrap_ci) }}</div>
+          <div class="inference-cell__sub">区块长度 {{ inf.block_size }} · 期差 z={{ s.hit_z.toFixed(2) }}</div>
+        </div>
+      </div>
+      <div class="theory-divider">结构感知精确理论基线 · 相对完整零假设的检验</div>
+      <div class="inference-grid">
+        <div class="inference-cell">
+          <div class="inference-cell__label">精确理论期级中奖率</div>
+          <div class="inference-cell__value">{{ (s.exact_round_win_prob * 100).toFixed(1) }}%</div>
+          <div class="inference-cell__sub">独立注对照 {{ (s.independent_round_win_prob * 100).toFixed(1) }}% · 结构增益 {{ s.structure_gain >= 0 ? '+' : '' }}{{ (s.structure_gain * 100).toFixed(1) }}pp</div>
+        </div>
+        <div class="inference-cell">
+          <div class="inference-cell__label">精确理论期望中奖期数</div>
+          <div class="inference-cell__value">{{ s.exact_expected_wins.toFixed(1) }}<small> 期</small></div>
+          <div class="inference-cell__sub">实测 {{ s.won_rounds }} 期 · 偏离 z={{ s.exact_theory_z.toFixed(2) }}</div>
+        </div>
+        <div class="inference-cell">
+          <div class="inference-cell__label">泊松二项精确双侧检验</div>
+          <div class="inference-cell__value">p = {{ inf.exact_theory_p.toFixed(4) }}</div>
+          <div class="inference-cell__sub">随机基线精确理论 {{ (s.exact_random_round_win_prob * 100).toFixed(1) }}%</div>
+        </div>
+      </div>
+      <div v-if="inf.exact_theory_verdict" class="verify-rule verify-rule--note">{{ inf.exact_theory_verdict }}</div>
+      <div class="verify-rule verify-rule--note">{{ inf.verdict }}</div>
+      <div v-if="versionText" class="verify-rule verify-rule--note">
+        本区间跨奖级版本，逐期按开奖日期结算：{{ versionText }}
+      </div>
+    </el-card>
+
     <el-card style="margin-bottom: 16px" v-loading="loading">
       <template #header>
         <div class="card-header-inline">
@@ -102,7 +153,7 @@
         </el-table-column>
       </el-table>
       <div class="verify-rule verify-rule--note">
-        同一批 {{ result?.rounds ?? rounds }} 期真实开奖、同一套「仅用历史期号确定性抽样」的号池口径；小/大复式按精确组合枚举逐注核验。奖金按现行官方奖级计：固定奖为精确值，浮动奖按参考单注奖金估算（见「核验口径」），回报率＝实测奖金 ÷ 累计投入。实测与理论的偏差仅反映样本波动，不能据此推断下期走势。
+        同一批 {{ result?.rounds ?? rounds }} 期真实开奖、同一套「仅用历史期号确定性抽样」的号池口径；小/大复式按精确组合枚举逐注核验。奖金逐期按开奖日期适用的官方奖级版本结算（大乐透 2019 规则 9 级 / 2026 规则 7 级），固定奖为精确值，浮动奖按参考单注奖金估算（见「核验口径」），回报率＝实测奖金 ÷ 累计投入。实测与理论的偏差仅反映样本波动，不能据此推断下期走势。
       </div>
     </el-card>
 
@@ -114,7 +165,8 @@
           { term: '正确率定义', desc: `注级＝中奖注数 ÷ ${result?.summary.total_picks ?? rounds * pc} 注；期级＝至少 1 注中奖的期数 ÷ ${result?.rounds ?? rounds} 次。「中奖」按下方官方常规奖级表判定。` },
           { term: '为什么看期级', desc: `单注等概率，注级中奖率由期望线性性决定，任何选号法都无法改变；多注覆盖（${pc} 注分散、小/大复式）能提高「至少一注中奖」的期级概率，代价是投入线性增加、每元期望奖金与回报率不变。` },
           { term: '成本与回报率', desc: `成本＝注数 × ${TICKET_PRICE} 元；回报率（ROI）＝奖金 ÷ 成本。固定奖回报率由官方固定奖金与精确概率算出；含浮动参考回报率额外按标注的参考单注奖金估算一/二等奖，实际浮动奖由当期奖池与中奖注数决定。小/大复式与 ${pc} 注分散单式的理论回报率相同，差别只在胜负波动。` },
-          { term: '随机基线', desc: `同样 ${result?.rounds ?? rounds} 轮 × ${pc} 注，仅号码改为均匀随机抽取，用同批开奖核验；z 是逐轮「推荐 ${pc} 注合计命中 − 随机 ${pc} 注合计命中」的配对检验。` },
+          { term: '随机基线与稳健推断', desc: `同样 ${result?.rounds ?? rounds} 轮 × ${pc} 注，仅号码改为均匀随机抽取，用同批开奖核验。除配对 z 值外，另给不依赖正态近似的 Wilson 95% 区间、期级配对 McNemar 精确检验、命中差移动区块 Bootstrap 95% 区间：前者判断「至少一注中奖」是否真的更高，后者判断「命中数」是否真的更多，两者分离可识别收益究竟来自分散覆盖还是号码命中率。` },
+          { term: '结构感知精确理论基线', desc: '对每一期已生成的号码，枚举副球位全部等概率开奖结果，并用主球位 membership 单元分解 DP 精确算出「至少一注中奖」的概率，零蒙特卡洛误差。它把副球位去重、分散覆盖等注间负相关精确计入；再以逐期不同概率的泊松二项精确双侧检验，判断实测是否偏离完整理论零假设，避免用单次随机抽样当基线带来的噪声。' },
         ]"
         :note="result?.prize_rule || '每期独立随机，留样检验不产生预测能力；|z|≤2 表示与纯随机无显著差别。'"
       />
@@ -146,6 +198,72 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <el-card v-if="!isPositional" style="margin-bottom: 16px" v-loading="coverLoading">
+      <template #header>
+        <div class="card-header-inline">
+          <span>旋转矩阵 · 缩水覆盖对照实验</span>
+          <el-text type="info" size="small">同预算三方案共用副球位，分解「覆盖结构效应」与「候选池效应」</el-text>
+        </div>
+      </template>
+      <div class="cover-controls">
+        <span class="cover-controls__label">候选码数</span>
+        <el-input-number v-model="coverPool" :min="6" :max="14" size="small" controls-position="right" style="width: 84px" />
+        <span class="cover-controls__label">每期预算</span>
+        <el-input-number v-model="coverBudget" :min="1" :max="200" :step="7" size="small" controls-position="right" style="width: 92px" />
+        <span class="cover-controls__label">保底命中</span>
+        <el-input-number v-model="coverKeep" :min="1" :max="6" size="small" controls-position="right" style="width: 84px" />
+        <el-select v-model="coverPoolMode" size="small" style="width: 128px">
+          <el-option label="三区间均衡池" value="balanced" />
+          <el-option label="历史热号池" value="hot" />
+          <el-option label="均匀随机池" value="random" />
+        </el-select>
+        <el-select v-model="coverRounds" size="small" style="width: 112px" @change="loadCover">
+          <el-option label="连续 50 期" :value="50" />
+          <el-option label="连续 100 期" :value="100" />
+          <el-option label="连续 200 期" :value="200" />
+        </el-select>
+        <el-button size="small" type="primary" @click="loadCover">运行实验</el-button>
+      </div>
+      <template v-if="cover">
+        <div class="cover-guarantee">
+          <span>中 {{ cover.guarantee.draw_count }} 保 {{ cover.guarantee.keep_main }}（候选 {{ cover.guarantee.pool_size }} 码）</span>
+          <span>全覆盖理论下界 <b>{{ cover.guarantee.min_tickets_lower }}</b> 注 · 贪心实际 <b>{{ cover.guarantee.greedy_tickets }}</b> 注 · 目标覆盖 <b>{{ (cover.guarantee.coverage * 100).toFixed(1) }}%</b></span>
+          <span>前提概率 {{ (cover.guarantee.premise_theory_prob * 100).toFixed(4) }}% · 实测 {{ cover.guarantee.premise_observed }}/{{ cover.rounds }} 期（期望 {{ cover.guarantee.premise_expected }} 期）</span>
+          <el-tag :type="cover.guarantee.guaranteed ? 'success' : 'info'" size="small" effect="plain">
+            {{ cover.guarantee.guaranteed ? '保底已全覆盖' : '保底未全覆盖' }}
+          </el-tag>
+        </div>
+        <el-table :data="cover.schemes" size="small">
+          <el-table-column prop="name" label="方案" min-width="150" />
+          <el-table-column label="期级中奖率" width="110" align="right">
+            <template #default="{ row }">{{ (row.round_win_rate * 100).toFixed(1) }}%</template>
+          </el-table-column>
+          <el-table-column label="精确理论 / 检验 p" width="145" align="right">
+            <template #default="{ row }">
+              {{ (row.exact_round_win_prob * 100).toFixed(1) }}%
+              <div class="sub-text">p={{ row.exact_theory_p.toFixed(4) }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="Wilson 95%" width="140" align="right">
+            <template #default="{ row }">{{ fmtPctCI(row.wilson_95) }}</template>
+          </el-table-column>
+          <el-table-column label="注级中奖率" width="110" align="right">
+            <template #default="{ row }">{{ (row.hit_rate * 100).toFixed(2) }}%</template>
+          </el-table-column>
+          <el-table-column label="实测 ROI" width="100" align="right">
+            <template #default="{ row }">{{ (row.actual_roi * 100).toFixed(1) }}%</template>
+          </el-table-column>
+          <el-table-column label=" McNemar p（vs 全池随机）" width="170" align="right">
+            <template #default="{ row }">{{ row.vs_random_mcnemar_p.toFixed(4) }}</template>
+          </el-table-column>
+          <el-table-column label="Bootstrap 95%" width="150" align="right">
+            <template #default="{ row }">{{ fmtDiffCI(row.vs_random_bootstrap_ci) }}</template>
+          </el-table-column>
+        </el-table>
+        <div class="verify-rule verify-rule--note">{{ cover.conclusion }}</div>
+      </template>
+    </el-card>
 
     <el-card>
       <template #header>
@@ -215,7 +333,13 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import * as echarts from 'echarts'
-import { api, type VerifyResult, type CompoundOddsResult } from '@/api'
+import {
+  api,
+  type VerifyResult,
+  type CompoundOddsResult,
+  type CoverLabResult,
+  type InferenceResult,
+} from '@/api'
 import { TICKET_PRICE, ticketCost } from '@/domain/lottery'
 import { useLotteryStore } from '@/stores/lottery'
 import { useStatsWindowStore } from '@/stores/statsWindow'
@@ -241,6 +365,28 @@ const fromDate = ref<string | null>(/^\d{4}-\d{2}-\d{2}$/.test(initStart) ? init
 const result = ref<VerifyResult | null>(null)
 const odds = ref<CompoundOddsResult | null>(null)
 const loading = ref(false)
+const cover = ref<CoverLabResult | null>(null)
+const coverLoading = ref(false)
+const coverPool = ref(10)
+const coverBudget = ref(42)
+const coverKeep = ref(5)
+const coverPoolMode = ref<'balanced' | 'hot' | 'random'>('balanced')
+const coverRounds = ref(100)
+const isPositional = computed(() => (lotteryStore.current?.balls?.[0]?.count ?? 6) === 1)
+const emptyInference: InferenceResult = {
+  wilson_round_win_ci: [0, 0], random_round_win_ci: [0, 0], mcnemar_b: 0, mcnemar_c: 0,
+  mcnemar_p: 1, bootstrap_ci: [0, 0], block_size: 0, round_win_significant: false,
+  hit_diff_significant: false, significant: false,
+  exact_theory_p: 0, exact_theory_expected: 0, exact_theory_verdict: '', verdict: '',
+}
+const inf = computed(() => result.value?.inference ?? emptyInference)
+const versionText = computed(() =>
+  Object.entries(result.value?.prize_versions || {})
+    .map(([k, v]) => `${k}: ${v} 期`)
+    .join(' / ')
+)
+function fmtPctCI(ci: [number, number]) { return `${(ci[0] * 100).toFixed(1)}% ~ ${(ci[1] * 100).toFixed(1)}%` }
+function fmtDiffCI(ci: [number, number]) { return `[${ci[0].toFixed(2)}, ${ci[1].toFixed(2)}]` }
 const chartRef = ref<HTMLElement>()
 let chart: echarts.ECharts | null = null
 let seq = 0
@@ -248,7 +394,10 @@ let seq = 0
 const s = computed(() => result.value?.summary || {
   total_picks: 0, won_picks: 0, won_rounds: 0, hit_rate: 0, round_win_rate: 0,
   jackpot_rounds: 0, best_hit: 0, avg_hit: 0, expected_per_pick: 0,
-  random_avg_hit: 0, random_hit_rate: 0, hit_diff: 0, hit_z: 0, prize_counts: {},
+  random_avg_hit: 0, random_hit_rate: 0, random_won_rounds: 0, random_round_win_rate: 0,
+  exact_round_win_prob: 0, exact_random_round_win_prob: 0, independent_round_win_prob: 0,
+  structure_gain: 0, exact_expected_wins: 0, exact_theory_z: 0, exact_theory_p: 0,
+  hit_diff: 0, hit_z: 0, prize_counts: {},
   total_cost: 0, total_payout: 0, floating_payout: 0, actual_roi: 0,
   fixed_roi: odds.value?.payout?.fixed_roi ?? 0, reference_roi: odds.value?.payout?.reference_roi ?? 0,
 })
@@ -312,6 +461,31 @@ async function load() {
   }
 }
 
+function resetCoverDefaults() {
+  const k = lotteryStore.current?.balls?.[0]?.count ?? 6
+  coverKeep.value = Math.max(1, k - 1)
+  coverPool.value = Math.min(14, k + 5)
+  coverBudget.value = k >= 7 ? 132 : 42
+  cover.value = null
+}
+
+async function loadCover() {
+  if (!code.value || isPositional.value) return
+  coverLoading.value = true
+  try {
+    cover.value = await api.coverLab({
+      lottery_code: code.value,
+      rounds: coverRounds.value,
+      pool_size: coverPool.value,
+      ticket_budget: coverBudget.value,
+      keep_main: coverKeep.value,
+      pool_mode: coverPoolMode.value,
+    })
+  } finally {
+    coverLoading.value = false
+  }
+}
+
 function renderChart() {
   if (!chartRef.value || !result.value) return
   if (!chart) chart = echarts.init(chartRef.value)
@@ -348,10 +522,13 @@ function renderChart() {
 function onResize() { chart?.resize() }
 onMounted(async () => {
   await lotteryStore.load()
+  resetCoverDefaults()
   load()
+  loadCover()
   window.addEventListener('resize', onResize)
 })
 watch([code, () => windowStore.window, () => strategyStore.configJSON], () => load())
+watch(code, () => { resetCoverDefaults(); loadCover() })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   chart?.dispose()
@@ -377,7 +554,18 @@ onBeforeUnmount(() => {
 .verify-rule--note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--color-border); color: var(--color-muted); font-size: var(--fs-xs); }
 .card-header-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .diff-num { color: var(--color-muted); font-family: var(--font-mono); }
+.inference-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.theory-divider { margin: 16px 0 10px; padding-top: 12px; border-top: 1px dashed var(--color-border); font-size: var(--fs-sm); font-weight: 600; color: var(--color-text); }
+.sub-text { font-size: var(--fs-xs); color: var(--color-muted); }
+.inference-cell { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+.inference-cell__label { font-size: var(--fs-xs); color: var(--color-muted); }
+.inference-cell__value { margin-top: 6px; font-family: var(--font-mono); font-size: var(--fs-lg); font-weight: 700; color: var(--color-text); }
+.inference-cell__sub { margin-top: 4px; font-size: var(--fs-xs); color: var(--color-muted); }
+.cover-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cover-controls__label { font-size: var(--fs-xs); color: var(--color-muted); }
+.cover-guarantee { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--fs-xs); color: var(--color-muted); }
+.cover-guarantee b { font-family: var(--font-mono); color: var(--color-text); }
 :deep(.ball-num + .ball-num) { margin-left: 0; }
-@media (max-width: 1100px) { .verify-kpis { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1100px) { .verify-kpis { grid-template-columns: repeat(3, 1fr); } .inference-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .verify-kpis { grid-template-columns: 1fr; } }
 </style>

@@ -55,6 +55,9 @@
           <el-menu-item index="/stats/verify">
             <Icon name="target" class="menu-icon" /><template #title>留样核验</template>
           </el-menu-item>
+          <el-menu-item index="/ledger">
+            <Icon name="target" class="menu-icon" /><template #title>前瞻台账</template>
+          </el-menu-item>
           <el-menu-item index="/stats/simulate">
             <Icon name="dice" class="menu-icon" /><template #title>蒙特卡洛模拟</template>
           </el-menu-item>

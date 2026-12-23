@@ -250,6 +250,22 @@ export interface CompoundVerifyTier {
   reference_roi: number
   expected_payout: number
 }
+export interface InferenceResult {
+  wilson_round_win_ci: [number, number]
+  random_round_win_ci: [number, number]
+  mcnemar_b: number
+  mcnemar_c: number
+  mcnemar_p: number
+  bootstrap_ci: [number, number]
+  block_size: number
+  round_win_significant: boolean
+  hit_diff_significant: boolean
+  significant: boolean
+  exact_theory_p: number
+  exact_theory_expected: number
+  exact_theory_verdict: string
+  verdict: string
+}
 export interface VerifyRound {
   index: number
   issue: string
@@ -261,6 +277,8 @@ export interface VerifyRound {
   best_prize: string
   won: boolean
   random_hits: number
+  random_won: boolean
+  exact_win_prob: number
   cost: number
   payout: number
   floating_payout: number
@@ -278,6 +296,15 @@ export interface VerifySummary {
   expected_per_pick: number
   random_avg_hit: number
   random_hit_rate: number
+  random_won_rounds: number
+  random_round_win_rate: number
+  exact_round_win_prob: number
+  exact_random_round_win_prob: number
+  independent_round_win_prob: number
+  structure_gain: number
+  exact_expected_wins: number
+  exact_theory_z: number
+  exact_theory_p: number
   hit_diff: number
   hit_z: number
   prize_counts: Record<string, number>
@@ -300,9 +327,108 @@ export interface VerifyResult {
   from: string
   to: string
   prize_rule: string
+  prize_versions: Record<string, number>
+  prize_approx: boolean
+  inference: InferenceResult
   summary: VerifySummary
   periods: VerifyRound[]
   compound?: CompoundVerifyTier[]
+}
+
+export interface CoverGuaranteeStat {
+  pool_size: number
+  draw_count: number
+  keep_main: number
+  total_candidates: number
+  total_targets: number
+  min_tickets_lower: number
+  greedy_tickets: number
+  coverage: number
+  guaranteed: boolean
+  premise_theory_prob: number
+  premise_expected: number
+  premise_observed: number
+  guaranteed_observed: number
+  single_keep_prob: number
+}
+export interface CoverSchemeSummary {
+  key: string
+  name: string
+  won_rounds: number
+  won_picks: number
+  total_picks: number
+  round_win_rate: number
+  hit_rate: number
+  wilson_95: [number, number]
+  total_cost: number
+  total_payout: number
+  actual_roi: number
+  vs_random_mcnemar_p: number
+  vs_pool_random_mcnemar_p: number
+  vs_random_bootstrap_ci: [number, number]
+  premise_hits: number
+  guaranteed_hits: number
+  exact_round_win_prob: number
+  exact_expected_wins: number
+  exact_theory_p: number
+  inference: InferenceResult
+}
+export interface CoverLabResult {
+  lottery_code: string
+  lottery_name: string
+  from: string
+  to: string
+  rounds: number
+  ticket_budget: number
+  pool_mode: string
+  prize_versions: Record<string, number>
+  prize_rule: string
+  guarantee: CoverGuaranteeStat
+  schemes: CoverSchemeSummary[]
+  conclusion: string
+}
+
+export interface LedgerEntry {
+  id: number
+  lottery_code: string
+  cutoff_issue: string
+  target_issue: string
+  target_date: string
+  cutoff_draws: number
+  strategy: string
+  config_hash: string
+  picks: number[][][]
+  pick_count: number
+  exact_win_prob: number
+  status: 'pending' | 'settled'
+  won: boolean
+  best_rank: number
+  best_prize: string
+  win_tickets: number
+  cost: number
+  payout: number
+  floating_payout: number
+  settled_issue: string
+  actual_numbers: string
+  settled_at: string | null
+  created_at: string
+}
+export interface LedgerSummary {
+  lottery_code: string
+  pending_count: number
+  settled_count: number
+  won_rounds: number
+  round_win_rate: number
+  wilson_ci: [number, number]
+  exact_expected_wins: number
+  exact_theory_p: number
+  total_picks: number
+  win_tickets: number
+  hit_rate: number
+  total_cost: number
+  total_payout: number
+  roi: number
+  config_fingerprints: Record<string, number>
 }
 
 export interface PrizeLevel {
@@ -489,12 +615,17 @@ export const api = {
   sumdist: (params: any) => http.get<never, SumDistResult>('/stats/sumdist', { params }),
   backtest: (params: any) => http.get<never, BacktestResult>('/stats/backtest', { params }),
   verify: (params: any) => http.get<never, VerifyResult>('/stats/verify', { params }),
+  coverLab: (params: any) => http.get<never, CoverLabResult>('/stats/cover-lab', { params, timeout: 120000 }),
   simulate: (params: any) => http.get<never, SimulateResult>('/stats/simulate', { params }),
   audit: (params: any) => http.get<never, AuditResult>('/stats/audit', { params }),
   state: (params: any) => http.get<never, StateResult>('/stats/state', { params }),
   scope: (params: any) => http.get<never, ScopeResult>('/stats/scope', { params }),
   compoundOdds: (code: string) => http.get<never, CompoundOddsResult>('/stats/compound-odds', { params: { lottery_code: code } }),
   payout: (code: string) => http.get<never, PayoutResult>('/stats/payout', { params: { lottery_code: code } }),
+  ledgerSummary: (code?: string) => http.get<never, LedgerSummary>('/ledger/summary', { params: code ? { lottery_code: code } : {} }),
+  ledgerEntries: (code?: string, limit = 100) => http.get<never, LedgerEntry[]>('/ledger/entries', { params: { ...(code ? { lottery_code: code } : {}), limit } }),
+  ledgerFreeze: (body?: { lottery_code?: string; config?: any }) => http.post<never, any>('/ledger/freeze', body || {}),
+  ledgerSettle: (code?: string) => http.post<never, any>('/ledger/settle', {}, { params: code ? { lottery_code: code } : {} }),
   exportURL: (path: string, params: any) => {
     const merged = path.startsWith('stats/') ? { window: activeWindow(), ...params } : params
     const qs = new URLSearchParams(merged as any).toString()

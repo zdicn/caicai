@@ -16,43 +16,56 @@ import (
 //
 // 这是「留样检验」而非预测：每期的信息集严格截断在该期开奖之前，不使用任何未来数据。
 type VerifyResult struct {
-	LotteryCode string               `json:"lottery_code"`
-	LotteryName string               `json:"lottery_name"`
-	Window      string               `json:"window"`
-	Strategy    string               `json:"strategy"`
-	StrategyCfg strategy.Config      `json:"strategy_config"`
-	PickCount   int                  `json:"pick_count"`
-	Rounds      int                  `json:"rounds"`
-	TotalDraws  int                  `json:"total_draws"`
-	From        string               `json:"from"`
-	To          string               `json:"to"`
-	PrizeRule   string               `json:"prize_rule"`
-	Summary     VerifySummary        `json:"summary"`
-	Periods     []VerifyRound        `json:"periods"`
-	Compound    []CompoundVerifyTier `json:"compound,omitempty"`
+	LotteryCode   string               `json:"lottery_code"`
+	LotteryName   string               `json:"lottery_name"`
+	Window        string               `json:"window"`
+	Strategy      string               `json:"strategy"`
+	StrategyCfg   strategy.Config      `json:"strategy_config"`
+	PickCount     int                  `json:"pick_count"`
+	Rounds        int                  `json:"rounds"`
+	TotalDraws    int                  `json:"total_draws"`
+	From          string               `json:"from"`
+	To            string               `json:"to"`
+	PrizeRule     string               `json:"prize_rule"`
+	PrizeVersions map[string]int       `json:"prize_versions"` // 各奖级版本覆盖期数（按开奖日期）
+	PrizeApprox   bool                 `json:"prize_approx"`   // 是否含早于已建模版本的近似结算
+	Inference     InferenceResult      `json:"inference"`      // 稳健统计推断（Wilson / McNemar / 区块 Bootstrap）
+	Summary       VerifySummary        `json:"summary"`
+	Periods       []VerifyRound        `json:"periods"`
+	Compound      []CompoundVerifyTier `json:"compound,omitempty"`
 }
 
 type VerifySummary struct {
-	TotalPicks      int            `json:"total_picks"`
-	WonPicks        int            `json:"won_picks"`
-	WonRounds       int            `json:"won_rounds"`
-	HitRate         float64        `json:"hit_rate"`       // 中奖注数 / 总注数
-	RoundWinRate    float64        `json:"round_win_rate"` // 至少一注中奖的期数 / 期数
-	JackpotRounds   int            `json:"jackpot_rounds"` // 中头奖的期数
-	BestHit         int            `json:"best_hit"`
-	AvgHit          float64        `json:"avg_hit"`
-	ExpectedPerPick float64        `json:"expected_per_pick"`
-	RandomAvgHit    float64        `json:"random_avg_hit"`
-	RandomHitRate   float64        `json:"random_hit_rate"`
-	HitDiff         float64        `json:"hit_diff"` // 平均每注命中数差（推荐 − 随机）
-	HitZ            float64        `json:"hit_z"`    // 配对期差值的 z 值
-	PrizeCounts     map[string]int `json:"prize_counts"`
-	TotalCost       int64          `json:"total_cost"`      // 每期注数 × rounds × 每注价格
-	TotalPayout     float64        `json:"total_payout"`    // 实测奖金合计（浮动奖按参考值计）
-	FloatingPayout  float64        `json:"floating_payout"` // 其中来自浮动奖参考值的奖金
-	ActualROI       float64        `json:"actual_roi"`      // 实测回报率 = 实测奖金 ÷ 投入
-	FixedROI        float64        `json:"fixed_roi"`       // 理论固定奖回报率（精确）
-	ReferenceROI    float64        `json:"reference_roi"`   // 理论含浮动参考回报率
+	TotalPicks              int            `json:"total_picks"`
+	WonPicks                int            `json:"won_picks"`
+	WonRounds               int            `json:"won_rounds"`
+	HitRate                 float64        `json:"hit_rate"`       // 中奖注数 / 总注数
+	RoundWinRate            float64        `json:"round_win_rate"` // 至少一注中奖的期数 / 期数
+	JackpotRounds           int            `json:"jackpot_rounds"` // 中头奖的期数
+	BestHit                 int            `json:"best_hit"`
+	AvgHit                  float64        `json:"avg_hit"`
+	ExpectedPerPick         float64        `json:"expected_per_pick"`
+	RandomAvgHit            float64        `json:"random_avg_hit"`
+	RandomHitRate           float64        `json:"random_hit_rate"`
+	RandomWonRounds         int            `json:"random_won_rounds"`
+	RandomRoundWinRate      float64        `json:"random_round_win_rate"`
+	ExactRoundWinProb       float64        `json:"exact_round_win_prob"`        // 结构感知精确理论期级中奖概率均值
+	ExactRandomRoundWinProb float64        `json:"exact_random_round_win_prob"` // 同注数均匀随机的精确理论概率均值
+	IndependentRoundWinProb float64        `json:"independent_round_win_prob"`  // 忽略注间相关的独立对照 1-(1-p)^n
+	StructureGain           float64        `json:"structure_gain"`              // 负相关带来的期级覆盖增益
+	ExactExpectedWins       float64        `json:"exact_expected_wins"`         // 精确理论期望中奖期数
+	ExactTheoryZ            float64        `json:"exact_theory_z"`              // 实测中奖期数相对精确理论的 z 值
+	ExactTheoryP            float64        `json:"exact_theory_p"`              // 泊松二项精确双侧检验 p 值
+	ExactApproximate        bool           `json:"exact_approximate"`           // 是否含蒙特卡洛近似轮次（注数过多时）
+	HitDiff                 float64        `json:"hit_diff"`                    // 平均每注命中数差（推荐 − 随机）
+	HitZ                    float64        `json:"hit_z"`                       // 配对期差值的 z 值
+	PrizeCounts             map[string]int `json:"prize_counts"`
+	TotalCost               int64          `json:"total_cost"`      // 每期注数 × rounds × 每注价格
+	TotalPayout             float64        `json:"total_payout"`    // 实测奖金合计（浮动奖按参考值计）
+	FloatingPayout          float64        `json:"floating_payout"` // 其中来自浮动奖参考值的奖金
+	ActualROI               float64        `json:"actual_roi"`      // 实测回报率 = 实测奖金 ÷ 投入
+	FixedROI                float64        `json:"fixed_roi"`       // 理论固定奖回报率（精确）
+	ReferenceROI            float64        `json:"reference_roi"`   // 理论含浮动参考回报率
 }
 
 type VerifyRound struct {
@@ -66,6 +79,8 @@ type VerifyRound struct {
 	BestPrize      string              `json:"best_prize"`
 	Won            bool                `json:"won"`
 	RandomHits     float64             `json:"random_hits"`        // 本轮 5 注随机基线合计命中数
+	RandomWon      bool                `json:"random_won"`         // 本轮随机基线是否至少中一注
+	ExactWinProb   float64             `json:"exact_win_prob"`     // 本轮号码结构在均匀开奖下的精确中奖概率
 	Cost           int64               `json:"cost"`               // 本轮 5 注投入
 	Payout         float64             `json:"payout"`             // 本轮实测奖金
 	FloatingPayout float64             `json:"floating_payout"`    // 其中浮动奖参考奖金
@@ -170,21 +185,22 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 		end = len(sorted)
 	}
 	positional := auditIsPositional(balls)
-	rule, ruleDesc := prizeRuleOf(req.LotteryCode, balls)
+	ruleDesc, _, _ := lottery.RuleDescOn(req.LotteryCode, sorted[end-1].DrawDate)
 
 	res := &VerifyResult{
-		LotteryCode: req.LotteryCode,
-		Window:      req.Window,
-		Strategy:    cfg.Strategy,
-		StrategyCfg: cfg,
-		PickCount:   cfg.PickCount,
-		Rounds:      rounds,
-		TotalDraws:  len(sorted),
-		From:        sorted[start].DrawDate,
-		To:          sorted[end-1].DrawDate,
-		PrizeRule:   ruleDesc,
-		Periods:     make([]VerifyRound, 0, rounds),
-		Summary:     VerifySummary{PrizeCounts: map[string]int{}},
+		LotteryCode:   req.LotteryCode,
+		Window:        req.Window,
+		Strategy:      cfg.Strategy,
+		StrategyCfg:   cfg,
+		PickCount:     cfg.PickCount,
+		Rounds:        rounds,
+		TotalDraws:    len(sorted),
+		From:          sorted[start].DrawDate,
+		To:            sorted[end-1].DrawDate,
+		PrizeRule:     ruleDesc,
+		PrizeVersions: map[string]int{},
+		Periods:       make([]VerifyRound, 0, rounds),
+		Summary:       VerifySummary{PrizeCounts: map[string]int{}},
 	}
 
 	odds, oddsErr := CompoundOdds(req.LotteryCode, "", balls)
@@ -195,6 +211,8 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 	}
 
 	var pairDiffs []float64
+	exactPs, randExactPs, indepPs := []float64{}, []float64{}, []float64{}
+	sExactApprox := false
 	expectedPerPeriod := 0.0
 	for _, spec := range balls {
 		N := spec.Max - spec.Min + 1
@@ -204,15 +222,25 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 	}
 
 	randWonPicks, randTotalHits, recTotalHits := 0, 0, 0
+	roundWins, randWins := make([]bool, 0, rounds), make([]bool, 0, rounds)
 	for i := start; i < end; i++ {
 		history := sorted[:i] // 严格不含当期，杜绝未来信息泄漏
+		drawDate := sorted[i].DrawDate
+		_, ver, approx := lottery.RuleDescOn(req.LotteryCode, drawDate)
+		res.PrizeVersions[ver]++
+		if approx {
+			res.PrizeApprox = true
+		}
+		rule := func(m, e int) (string, int) {
+			name, rank, _, _ := lottery.JudgeOn(req.LotteryCode, drawDate, m, e)
+			return name, rank
+		}
 		actual := groupsOfDraw(sorted[i], balls, positional)
 		seedIssue := sorted[i].Issue
 		if len(history) > 0 {
 			seedIssue = history[len(history)-1].Issue
 		}
-		rng := newVerifyRNG(verifySeed(req.LotteryCode, cfg.Strategy, seedIssue))
-		picks := generateVerifyPicksWithConfig(rng, balls, positional, cfg.PickCount, cfg)
+		picks := GeneratePicksForCutoff(req.LotteryCode, balls, seedIssue, cfg)
 
 		vr := VerifyRound{
 			Index:      i - start + 1,
@@ -227,7 +255,7 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 		for _, g := range picks {
 			mh, eh := hitCounts(g, actual, positional)
 			prize, rank := rule(mh, eh)
-			payout, floating := payoutOfRank(req.LotteryCode, rank)
+			payout, floating := lottery.PayoutOn(req.LotteryCode, drawDate, rank)
 			vp := VerifyPick{
 				Groups:   g,
 				MainHit:  mh,
@@ -260,6 +288,15 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 			}
 		}
 		vr.Won = bestRank > 0
+		if th, err := ExactTheoryOf(req.LotteryCode, drawDate, balls, picks, rule); err == nil {
+			vr.ExactWinProb = th.ExactRoundWinProb
+			exactPs = append(exactPs, th.ExactRoundWinProb)
+			indepPs = append(indepPs, th.IndependentRoundWinProb)
+			if th.Approximate {
+				sExactApprox = true
+			}
+		}
+		roundWins = append(roundWins, vr.Won)
 		if vr.Won {
 			res.Summary.WonRounds++
 		}
@@ -267,18 +304,30 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 			res.Summary.JackpotRounds++
 		}
 
-		// 同口径随机基线：同样 5 注、同开奖期，仅号码由均匀随机抽取
+		// 同口径随机基线：同样注数、同开奖期，仅号码由均匀随机抽取
 		randRNG := newVerifyRNG(verifySeed(req.LotteryCode, "random", sorted[i].Issue))
 		randPicks := generateRandomPicks(randRNG, balls, cfg.PickCount)
 		randSum := 0
+		randBestRank := 0
 		for _, g := range randPicks {
 			rmh, reh := hitCounts(g, actual, positional)
 			randSum += rmh + reh
 			if _, rank := rule(rmh, reh); rank > 0 {
 				randWonPicks++
+				if randBestRank == 0 || rank < randBestRank {
+					randBestRank = rank
+				}
 			}
 		}
 		vr.RandomHits = float64(randSum)
+		vr.RandomWon = randBestRank > 0
+		if th, err := ExactTheoryOf(req.LotteryCode, drawDate, balls, randPicks, rule); err == nil {
+			randExactPs = append(randExactPs, th.ExactRoundWinProb)
+		}
+		randWins = append(randWins, vr.RandomWon)
+		if vr.RandomWon {
+			res.Summary.RandomWonRounds++
+		}
 		randTotalHits += randSum
 		pairDiffs = append(pairDiffs, float64(sumHits(vr.Picks))-vr.RandomHits)
 
@@ -286,7 +335,7 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 		if oddsErr == nil {
 			for ti, tier := range odds.Tiers {
 				crng := newVerifyRNG(verifySeed(req.LotteryCode, "compound-"+tier.Key, seedIssue))
-				cs := evalCompoundTier(req.LotteryCode, crng, balls, tier, actual, positional, rule)
+				cs := evalCompoundTier(req.LotteryCode, drawDate, crng, balls, tier, actual, positional)
 				vr.Compound = append(vr.Compound, cs)
 				compSummary[ti].TotalTickets += tier.Combos
 				compSummary[ti].WinTickets += int64(cs.WinTickets)
@@ -304,6 +353,13 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 		res.Periods = append(res.Periods, vr)
 	}
 
+	if len(res.PrizeVersions) > 1 {
+		res.PrizeRule = "【跨奖级版本，逐期按开奖日期结算】" + res.PrizeRule
+	}
+	if res.PrizeApprox {
+		res.PrizeRule += "【含早于 2019-02-20 的大乐透近似结算】"
+	}
+
 	s := &res.Summary
 	s.TotalPicks = rounds * cfg.PickCount
 	s.AvgHit = round(float64(recTotalHits)/float64(s.TotalPicks), 3)
@@ -311,9 +367,56 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 	s.RoundWinRate = round(float64(s.WonRounds)/float64(rounds), 4)
 	s.RandomAvgHit = round(float64(randTotalHits)/float64(s.TotalPicks), 3)
 	s.RandomHitRate = round(float64(randWonPicks)/float64(s.TotalPicks), 4)
+	s.RandomRoundWinRate = round(float64(s.RandomWonRounds)/float64(rounds), 4)
 	s.ExpectedPerPick = round(expectedPerPeriod, 3)
 	s.HitDiff = round(s.AvgHit-s.RandomAvgHit, 3)
 	s.HitZ = round(pairZ(pairDiffs), 3)
+	if len(exactPs) == rounds {
+		mean, randMean, indepMean, variance := 0.0, 0.0, 0.0, 0.0
+		for _, p := range exactPs {
+			mean += p
+			variance += p * (1 - p)
+		}
+		mean /= float64(rounds)
+		for _, p := range indepPs {
+			indepMean += p
+		}
+		indepMean /= float64(rounds)
+		if len(randExactPs) > 0 {
+			for _, p := range randExactPs {
+				randMean += p
+			}
+			randMean /= float64(len(randExactPs))
+		}
+		s.ExactRoundWinProb = round(mean, 4)
+		s.ExactRandomRoundWinProb = round(randMean, 4)
+		s.IndependentRoundWinProb = round(indepMean, 4)
+		s.StructureGain = round(mean-indepMean, 4)
+		s.ExactExpectedWins = round(mean*float64(rounds), 2)
+		if variance > 0 {
+			s.ExactTheoryZ = round((float64(s.WonRounds)-s.ExactExpectedWins)/math.Sqrt(variance), 3)
+		}
+		s.ExactTheoryP = poissonBinomialP(exactPs, s.WonRounds)
+		s.ExactApproximate = sExactApprox
+	}
+	res.Inference = ComputeInference(roundWins, randWins, pairDiffs,
+		inferenceSeed(req.LotteryCode, cfg.Strategy, res.From, res.To, fmt.Sprintf("%d", rounds)))
+	if s.ExactTheoryP > 0 {
+		res.Inference.ExactTheoryP = s.ExactTheoryP
+		res.Inference.ExactTheoryExpected = s.ExactExpectedWins
+		switch {
+		case s.ExactTheoryP < 0.05 && float64(s.WonRounds) > s.ExactExpectedWins:
+			res.Inference.ExactTheoryVerdict = fmt.Sprintf("实测 %.0f 期显著高于结构感知精确理论期望 %.1f 期（泊松二项精确双侧 p=%.4f）；超出部分需更长独立前瞻样本复核，不能据此认定下期可预测",
+				float64(s.WonRounds), s.ExactExpectedWins, s.ExactTheoryP)
+		case s.ExactTheoryP < 0.05:
+			res.Inference.ExactTheoryVerdict = fmt.Sprintf("实测 %.0f 期显著低于结构感知精确理论期望 %.1f 期（p=%.4f），建议检查分散/去重策略",
+				float64(s.WonRounds), s.ExactExpectedWins, s.ExactTheoryP)
+		default:
+			res.Inference.ExactTheoryVerdict = fmt.Sprintf("实测 %.0f 期与结构感知精确理论期望 %.1f 期一致（泊松二项精确双侧 p=%.4f）：期级优势由注间负相关的组合几何完全解释，非号码命中率提升",
+				float64(s.WonRounds), s.ExactExpectedWins, s.ExactTheoryP)
+		}
+		res.Inference.Verdict += " " + res.Inference.ExactTheoryVerdict
+	}
 	// 成本与回报率汇总（复式各档同理）
 	s.TotalCost = int64(rounds) * int64(cfg.PickCount) * int64(TicketPrice)
 	for _, p := range res.Periods {

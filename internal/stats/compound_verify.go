@@ -1,6 +1,9 @@
 package stats
 
-import "caipiao/internal/model"
+import (
+	"caipiao/internal/lottery"
+	"caipiao/internal/model"
+)
 
 // CompoundRoundStat 单期内某档复式的核验结果
 type CompoundRoundStat struct {
@@ -25,19 +28,19 @@ type CompoundVerifyTier struct {
 	CostPerDraw            int64   `json:"cost_per_draw"`
 	TotalTickets           int64   `json:"total_tickets"`
 	WinTickets             int64   `json:"win_tickets"`
-	HitRate                float64 `json:"hit_rate"`                 // 中奖注数 / 总注数
-	WonRounds              int     `json:"won_rounds"`               // 至少中一注的期数
-	RoundWinRate           float64 `json:"round_win_rate"`           // 期级中奖率
+	HitRate                float64 `json:"hit_rate"`       // 中奖注数 / 总注数
+	WonRounds              int     `json:"won_rounds"`     // 至少中一注的期数
+	RoundWinRate           float64 `json:"round_win_rate"` // 期级中奖率
 	JackpotRounds          int     `json:"jackpot_rounds"`
 	TheoreticalAnyProb     float64 `json:"theoretical_any_prob"`     // 精确理论期级中奖率
 	TheoreticalJackpotProb float64 `json:"theoretical_jackpot_prob"` // 精确理论头奖概率
-	TotalCost              int64   `json:"total_cost"`              // 累计投入
-	TotalPayout            float64 `json:"total_payout"`            // 累计奖金
-	FloatingPayout         float64 `json:"floating_payout"`         // 其中浮动奖参考奖金
-	ActualROI              float64 `json:"actual_roi"`              // 实测回报率
-	FixedROI               float64 `json:"fixed_roi"`               // 理论固定奖回报率
-	ReferenceROI           float64 `json:"reference_roi"`           // 理论含浮动参考回报率
-	ExpectedPayout         float64 `json:"expected_payout"`         // 理论期望奖金合计
+	TotalCost              int64   `json:"total_cost"`               // 累计投入
+	TotalPayout            float64 `json:"total_payout"`             // 累计奖金
+	FloatingPayout         float64 `json:"floating_payout"`          // 其中浮动奖参考奖金
+	ActualROI              float64 `json:"actual_roi"`               // 实测回报率
+	FixedROI               float64 `json:"fixed_roi"`                // 理论固定奖回报率
+	ReferenceROI           float64 `json:"reference_roi"`            // 理论含浮动参考回报率
+	ExpectedPayout         float64 `json:"expected_payout"`          // 理论期望奖金合计
 }
 
 // compoundPool 按给定号池长度均匀抽样（确定性 PRNG，不含未来信息）
@@ -71,8 +74,8 @@ func compoundPool(rng *verifyRNG, spec model.BallSpec, m int) []int {
 	return out
 }
 
-// evalCompoundTier 枚举复式覆盖的全部组合，按当期真实开奖逐注核验
-func evalCompoundTier(code string, rng *verifyRNG, balls []model.BallSpec, tier CompoundTier, actual [][]int, positional bool, rule prizeFunc) CompoundRoundStat {
+// evalCompoundTier 枚举复式覆盖的全部组合，按当期开奖日期适用奖级版本逐注核验
+func evalCompoundTier(code, drawDate string, rng *verifyRNG, balls []model.BallSpec, tier CompoundTier, actual [][]int, positional bool) CompoundRoundStat {
 	st := CompoundRoundStat{Key: tier.Key, Name: tier.Name, Combos: tier.Combos, Cost: tier.Cost}
 	pools := make([][]int, len(balls))
 	for i, b := range balls {
@@ -89,17 +92,17 @@ func evalCompoundTier(code string, rng *verifyRNG, balls []model.BallSpec, tier 
 				cp[i] = append([]int(nil), g...)
 			}
 			mh, eh := hitCounts(cp, actual, positional)
-			_, rank := rule(mh, eh)
+			name, rank, _, _ := lottery.JudgeOn(code, drawDate, mh, eh)
 			if rank > 0 {
 				st.WinTickets++
-				payout, floating := payoutOfRank(code, rank)
+				payout, floating := lottery.PayoutOn(code, drawDate, rank)
 				st.Payout += payout
 				if floating {
 					st.FloatingPayout += payout
 				}
 				if st.BestRank == 0 || rank < st.BestRank {
 					st.BestRank = rank
-					st.BestPrize = prizeNameOf(rank, rule)
+					st.BestPrize = name
 				}
 				if rank == 1 {
 					st.Jackpot = true
@@ -133,18 +136,6 @@ func evalCompoundTier(code string, rng *verifyRNG, balls []model.BallSpec, tier 
 	enum(0)
 	st.Won = st.WinTickets > 0
 	return st
-}
-
-// prizeNameOf 通过探针反查奖级名（避免重复维护奖级文案）
-func prizeNameOf(rank int, rule prizeFunc) string {
-	for m := 0; m <= 8; m++ {
-		for e := 0; e <= 3; e++ {
-			if name, r := rule(m, e); r == rank {
-				return name
-			}
-		}
-	}
-	return ""
 }
 
 // newCompoundVerify 初始化复式留样汇总（含精确理论概率）

@@ -395,6 +395,46 @@ func (h *StatsHandler) Verify(c *gin.Context) {
 	ok(c, res)
 }
 
+// CoverLab GET /api/v1/stats/cover-lab 旋转矩阵缩水覆盖同预算对照实验
+func (h *StatsHandler) CoverLab(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	rounds := 100
+	if v := c.Query("rounds"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 500 {
+			fail(c, 400, "rounds 需为 1~500 的整数")
+			return
+		}
+		rounds = n
+	}
+	fromDate := strings.TrimSpace(c.Query("start_date"))
+	if fromDate != "" {
+		if _, err := time.Parse("2006-01-02", fromDate); err != nil {
+			fail(c, 400, "start_date 需为 YYYY-MM-DD 格式")
+			return
+		}
+	}
+	req := stats.CoverLabRequest{
+		LotteryCode:  code,
+		Rounds:       rounds,
+		FromDate:     fromDate,
+		PoolSize:     atoiDefault(c.Query("pool_size"), 0),
+		TicketBudget: atoiDefault(c.Query("ticket_budget"), 0),
+		KeepMain:     atoiDefault(c.Query("keep_main"), 0),
+		PoolMode:     c.DefaultQuery("pool_mode", "balanced"),
+	}
+	res, err := h.svc.CoverLab(req)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
 func heatLabel(level string) string {
 	switch level {
 	case "hot":

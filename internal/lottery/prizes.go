@@ -81,6 +81,96 @@ var positionalPrizeRules = prizeRules{
 	},
 }
 
+// datedPrizeVersion 按开奖日期生效的历史奖级版本（仅大乐透有已核实的版本切换）。
+// 字符串日期采用 YYYY-MM-DD，字典序即时间序；To 为空表示至今有效。
+type datedPrizeVersion struct {
+	Key    string
+	From   string
+	To     string
+	Approx bool // 早于已知最早版本的日期，回退到该版本时标记为近似
+	Rules  prizeRules
+}
+
+var dlt2019Rules = prizeRules{
+	RuleDesc:            "大乐透（2019 规则 9 级，适用 2019-02-20 至 2026-01-30）：一等奖 5+2，二等奖 5+1，三等奖 5+0，四等奖 4+2，五等奖 4+1，六等奖 3+2，七等奖 4+0，八等奖 3+1/2+2，九等奖 3+0/2+1/1+2/0+2",
+	FloatingAssumptions: "大乐透 2019 规则一、二等奖为浮动奖，按中性情景单注奖金估算：一等奖 700 万元、二等奖 10 万元；固定奖 10000/3000/300/200/100/15/5 元。追加投注未计入。",
+	Levels: []PrizeLevel{
+		{Rank: 1, Name: "一等奖", Condition: "5+2", Amount: 7000000, Floating: true, Matches: []Match{{5, 2}}},
+		{Rank: 2, Name: "二等奖", Condition: "5+1", Amount: 100000, Floating: true, Matches: []Match{{5, 1}}},
+		{Rank: 3, Name: "三等奖", Condition: "5+0", Amount: 10000, Matches: []Match{{5, 0}}},
+		{Rank: 4, Name: "四等奖", Condition: "4+2", Amount: 3000, Matches: []Match{{4, 2}}},
+		{Rank: 5, Name: "五等奖", Condition: "4+1", Amount: 300, Matches: []Match{{4, 1}}},
+		{Rank: 6, Name: "六等奖", Condition: "3+2", Amount: 200, Matches: []Match{{3, 2}}},
+		{Rank: 7, Name: "七等奖", Condition: "4+0", Amount: 100, Matches: []Match{{4, 0}}},
+		{Rank: 8, Name: "八等奖", Condition: "3+1 / 2+2", Amount: 15, Matches: []Match{{3, 1}, {2, 2}}},
+		{Rank: 9, Name: "九等奖", Condition: "3+0 / 2+1 / 1+2 / 0+2", Amount: 5, Matches: []Match{{3, 0}, {2, 1}, {1, 2}, {0, 2}}},
+	},
+}
+
+var datedPrizeVersions = map[string][]datedPrizeVersion{
+	"dlt": {
+		{Key: "dlt-2019-9", From: "2019-02-20", To: "2026-01-30", Rules: dlt2019Rules},
+		{Key: "dlt-2026-7", From: "2026-01-31", Rules: prizeRuleTable["dlt"]},
+	},
+}
+
+// versionOn 返回指定彩种、开奖日期适用的奖级版本。date 为空时返回现行版本。
+func versionOn(code, date string) (prizeRules, string, bool) {
+	versions := datedPrizeVersions[code]
+	if date == "" || len(versions) == 0 {
+		return prizeRuleTable[code], "current", false
+	}
+	if date >= versions[len(versions)-1].From {
+		last := versions[len(versions)-1]
+		return last.Rules, last.Key, false
+	}
+	for i := range versions {
+		v := versions[i]
+		if date >= v.From && (v.To == "" || date <= v.To) {
+			return v.Rules, v.Key, false
+		}
+	}
+	// 早于已建模的最早版本：回退并标记近似（2014-05-07~2019-02-19 大乐透为 6 级）
+	first := versions[0]
+	approxCopy := first.Rules
+	approxCopy.RuleDesc = "【近似】" + first.Rules.RuleDesc + "；该日期早于已建模版本，回退按最早版本结算"
+	return approxCopy, first.Key + "+approx", true
+}
+
+// JudgeOn 按开奖日期适用版本判定 (主球命中, 副球命中) 的奖级。
+// 返回奖级名、奖级序号、版本键、是否近似版本。date 为空等价于现行 Judge。
+func JudgeOn(code, date string, m, e int) (string, int, string, bool) {
+	r, key, approx := versionOn(code, date)
+	for _, lv := range r.Levels {
+		for _, mt := range lv.Matches {
+			if (mt.Main < 0 || mt.Main == m) && (mt.Extra < 0 || mt.Extra == e) {
+				return lv.Name, lv.Rank, key, approx
+			}
+		}
+	}
+	return "未中奖", 0, key, approx
+}
+
+// PayoutOn 按开奖日期适用版本返回指定奖级的单注奖金及是否浮动奖。
+func PayoutOn(code, date string, rank int) (float64, bool) {
+	if rank <= 0 {
+		return 0, false
+	}
+	r, _, _ := versionOn(code, date)
+	for _, lv := range r.Levels {
+		if lv.Rank == rank {
+			return lv.Amount, lv.Floating
+		}
+	}
+	return 0, false
+}
+
+// RuleDescOn 按开奖日期返回奖级说明、版本键与是否近似版本。
+func RuleDescOn(code, date string) (string, string, bool) {
+	r, key, approx := versionOn(code, date)
+	return r.RuleDesc, key, approx
+}
+
 func fillRules(s *Spec) {
 	if r, ok := prizeRuleTable[s.Code]; ok {
 		s.Levels = r.Levels

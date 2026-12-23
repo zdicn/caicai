@@ -13,6 +13,7 @@ import (
 	"caipiao/internal/repository"
 	"caipiao/internal/router"
 	"caipiao/internal/service"
+	"caipiao/internal/strategy"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -33,7 +34,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("打开数据库失败: %v", err)
 	}
-	if err := db.AutoMigrate(&model.Draw{}, &model.LotteryConfig{}, &model.FetchLog{}); err != nil {
+	if err := db.AutoMigrate(&model.Draw{}, &model.LotteryConfig{}, &model.FetchLog{}, &model.LedgerEntry{}); err != nil {
 		log.Fatalf("迁移失败: %v", err)
 	}
 
@@ -46,17 +47,21 @@ func main() {
 
 	statsSvc := service.NewStatsService(drawRepo, lotteryRepo, cache.New(0))
 	drawSvc := service.NewDrawService(drawRepo, lotteryRepo, statsSvc, flogRepo)
+	ledgerRepo := repository.NewLedgerRepo(db)
+	ledgerSvc := service.NewLedgerService(drawRepo, lotteryRepo, ledgerRepo)
 	scheduler := service.NewScheduler(drawSvc, flogRepo, service.SchedulerConfig{
 		Enabled:     cfg.AutoUpdateEnabled,
 		DailyTime:   cfg.AutoUpdateTime,
 		Limit:       cfg.AutoUpdateLimit,
 		MaxBackfill: cfg.AutoMaxBackfill,
 	})
+	scheduler.SetLedger(ledgerSvc, strategy.Default())
 	scheduler.Start() // 每日定时 + 启动补抓
 
 	drawH := handler.NewDrawHandler(drawSvc, scheduler)
 	statsH := handler.NewStatsHandler(statsSvc)
 	lotteryH := handler.NewLotteryHandler(lotteryRepo)
+	ledgerH := handler.NewLedgerHandler(ledgerSvc)
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
@@ -69,7 +74,7 @@ func main() {
 		webFS = sub
 	}
 
-	router.Setup(r, drawH, statsH, lotteryH, webFS)
+	router.Setup(r, drawH, statsH, lotteryH, ledgerH, webFS)
 
 	log.Printf("彩票概率统计工具启动: http://localhost:%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {

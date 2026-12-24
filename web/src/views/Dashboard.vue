@@ -279,18 +279,36 @@
               >{{ p.name }}</el-button>
               <el-button size="small" text @click="strategyStore.reset()">恢复默认</el-button>
             </div>
+            <div class="strategy-legend">
+              <span class="strategy-legend__item"><i class="eff-dot eff-dot--structural" />结构杠杆</span>
+              <span class="strategy-legend__item"><i class="eff-dot eff-dot--path" />路径型（极差&lt;0.02pp）</span>
+              <span class="strategy-legend__item"><i class="eff-dot eff-dot--sampling" />抽样/性能</span>
+              <span class="strategy-legend__hint">标记来自 <code>/stats/param-lab</code> 精确扫参实证；hover 看说明</span>
+            </div>
             <div v-for="g in paramGroups" :key="g.name" class="strategy-group">
               <div class="strategy-group__title">{{ g.name }}</div>
               <div class="strategy-grid">
-                <div v-for="f in g.fields" :key="f.key" class="strategy-field">
+                <div
+                  v-for="f in g.fields"
+                  :key="f.key"
+                  class="strategy-field"
+                  :class="[`strategy-field--${f.effect || 'path'}`, { 'strategy-field--changed': isChanged(f.key) }]"
+                >
                   <div class="strategy-field__head">
                     <span>{{ f.label }}</span>
                     <span class="strategy-field__val">{{ formatParam(f, strategyStore.config[f.key]) }}</span>
+                  </div>
+                  <div class="strategy-field__meta">
+                    <el-tooltip :content="EFFECT_META[f.effect || 'path'].desc" placement="top" :show-after="300">
+                      <el-tag size="small" :type="EFFECT_META[f.effect || 'path'].type" effect="plain">{{ EFFECT_META[f.effect || 'path'].label }}</el-tag>
+                    </el-tooltip>
+                    <span class="strategy-field__range" v-if="f.min !== undefined && f.max !== undefined">{{ f.min }}~{{ f.max }}</span>
                   </div>
                   <el-select
                     v-if="f.type === 'enum'"
                     :model-value="strategyStore.config[f.key]"
                     size="small"
+                    style="width: 100%"
                     @update:model-value="(v: any) => setParam(f.key, v)"
                   >
                     <el-option v-for="o in f.options" :key="o" :value="o" :label="STRATEGY_LABELS[o as StrategyKind]" />
@@ -298,18 +316,36 @@
                   <el-switch
                     v-else-if="f.type === 'bool'"
                     :model-value="Boolean(strategyStore.config[f.key])"
+                    active-text="已开启"
+                    inactive-text="关闭"
                     @update:model-value="(v: any) => setParam(f.key, v)"
                   />
-                  <el-slider
-                    v-else
-                    :model-value="Number(strategyStore.config[f.key])"
-                    :min="f.min"
-                    :max="f.max"
-                    :step="f.step"
-                    size="small"
-                    @update:model-value="(v: any) => setParam(f.key, v)"
-                  />
+                  <div v-else class="strategy-number">
+                    <el-input-number
+                      :model-value="Number(strategyStore.config[f.key])"
+                      :min="f.min"
+                      :max="f.max"
+                      :step="f.step"
+                      size="small"
+                      controls-position="right"
+                      style="width: 100%"
+                      @update:model-value="(v: any) => setParam(f.key, v)"
+                    />
+                    <el-slider
+                      :model-value="Number(strategyStore.config[f.key])"
+                      :min="f.min"
+                      :max="f.max"
+                      :step="f.step"
+                      size="small"
+                      :show-tooltip="false"
+                      @update:model-value="(v: any) => setParam(f.key, v)"
+                    />
+                  </div>
                   <div class="strategy-field__desc">{{ f.desc }}</div>
+                  <div class="strategy-field__foot">
+                    <span class="strategy-field__default">默认 {{ formatParam(f, DEFAULT_STRATEGY_CONFIG[f.key]) }}</span>
+                    <el-button v-if="isChanged(f.key)" size="small" text type="primary" @click="resetField(f.key)">恢复</el-button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -396,6 +432,8 @@ import {
   type RecommendResult,
 } from '@/utils/recommend'
 import {
+  DEFAULT_STRATEGY_CONFIG,
+  EFFECT_META,
   STRATEGY_FIELDS,
   STRATEGY_LABELS,
   STRATEGY_PRESETS,
@@ -558,6 +596,12 @@ function formatParam(f: StrategyField, v: StrategyConfig[keyof StrategyConfig]):
 }
 function setParam(key: keyof StrategyConfig, value: unknown) {
   ;(strategyStore.setField as (k: keyof StrategyConfig, v: unknown) => void)(key, value)
+}
+function isChanged(key: keyof StrategyConfig) {
+  return strategyStore.config[key] !== DEFAULT_STRATEGY_CONFIG[key]
+}
+function resetField(key: keyof StrategyConfig) {
+  setParam(key, DEFAULT_STRATEGY_CONFIG[key])
 }
 
 function genRecommend(fresh = false) {
@@ -754,6 +798,23 @@ onMounted(async () => {
 .strategy-field__head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 600; }
 .strategy-field__val { font-variant-numeric: tabular-nums; color: var(--color-accent); }
 .strategy-field__desc { margin-top: 4px; font-size: var(--fs-xs); color: var(--color-muted); line-height: 1.45; }
+.strategy-field__meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 5px 0; }
+.strategy-field__range { font-size: var(--fs-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.strategy-field__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.strategy-field__default { font-size: var(--fs-xs); color: var(--color-muted); }
+.strategy-field--structural { border-color: var(--color-success, #529b2e); border-left: 3px solid var(--color-success, #529b2e); }
+.strategy-field--path { border-left: 3px solid var(--el-border-color); }
+.strategy-field--sampling { border-left: 3px solid var(--color-warning, #b88230); }
+.strategy-field--changed { background: var(--el-color-primary-light-9); }
+.strategy-number { display: flex; flex-direction: column; gap: 2px; }
+.strategy-number :deep(.el-slider) { padding: 0 4px; }
+.strategy-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; font-size: var(--fs-xs); color: var(--color-muted); }
+.strategy-legend__item { display: inline-flex; align-items: center; gap: 4px; }
+.strategy-legend__hint { margin-left: auto; font-size: var(--fs-xs); }
+.eff-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.eff-dot--structural { background: var(--color-success, #529b2e); }
+.eff-dot--path { background: var(--el-border-color); }
+.eff-dot--sampling { background: var(--color-warning, #b88230); }
 @media (max-width: 1100px) { .strategy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .strategy-grid { grid-template-columns: 1fr; } }
 .payout-collapse :deep(.el-collapse-item__header) { font-size: var(--fs-sm); font-weight: 600; }

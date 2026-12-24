@@ -33,6 +33,8 @@ export interface StrategyPreset {
   config: StrategyConfig
 }
 
+export type StrategyEffect = 'structural' | 'path' | 'sampling'
+
 export interface StrategyField {
   key: keyof StrategyConfig
   label: string
@@ -43,6 +45,8 @@ export interface StrategyField {
   step?: number
   options?: string[]
   desc: string
+  /** 对期级中奖率的可证影响：structural=可证结构效应；path=只改随机路径（极差<0.02pp）；sampling=仅计算性能旋钮 */
+  effect?: StrategyEffect
 }
 
 export const STRATEGY_LABELS: Record<StrategyKind, string> = {
@@ -149,20 +153,26 @@ export const STRATEGY_PRESETS: StrategyPreset[] = [
 ]
 
 export const STRATEGY_FIELDS: StrategyField[] = [
-  { key: 'strategy', label: '策略类型', group: '策略', type: 'enum', options: ['theory', 'hot', 'cold', 'omit', 'random'], desc: 'theory=形态去偏；hot/cold/omit=按统计加权；random=均匀对照' },
-  { key: 'pick_count', label: '每期单式注数', group: '覆盖', type: 'int', min: 1, max: 20, step: 1, desc: '每期留样/推荐的单式注数；注数越多期级覆盖越高，成本线性增加' },
-  { key: 'distinct_extra', label: '副球位去重', group: '覆盖', type: 'bool', desc: '蓝球/后区/特别号跨注尽量不重复；注级概率不变，提高期级至少中一注概率' },
-  { key: 'diverse_weight_main', label: '主球位分散权重', group: '覆盖', type: 'float', min: 0, max: 10, step: 0.5, desc: '贪心选注时主球位新增号码的权重' },
-  { key: 'diverse_weight_extra', label: '副球位分散权重', group: '覆盖', type: 'float', min: 0, max: 10, step: 0.5, desc: '贪心选注时副球位新增号码的权重' },
-  { key: 'sum_sigma', label: '和值 σ 倍数', group: '形态', type: 'float', min: 0.3, max: 3, step: 0.1, desc: '理论均衡时将和值约束在均值 ±Nσ；越小越贴近中心' },
-  { key: 'span_quantile_lo', label: '跨度分位下界', group: '形态', type: 'float', min: 0.01, max: 0.49, step: 0.01, desc: '跨度精确分布的分位下界（默认 P10）' },
-  { key: 'span_quantile_hi', label: '跨度分位上界', group: '形态', type: 'float', min: 0.51, max: 0.99, step: 0.01, desc: '跨度精确分布的分位上界（默认 P90）' },
-  { key: 'hyper_sigma', label: '奇偶/大小 σ 倍数', group: '形态', type: 'float', min: 0.3, max: 3, step: 0.1, desc: '超几何分布 ±Nσ 边界，规避全奇/全偶等扎堆形态' },
-  { key: 'band_min_per', label: '复式三区间保底', group: '形态', type: 'int', min: 0, max: 3, step: 1, desc: '复式号池在低/中/高三个区间各保底选码数' },
-  { key: 'target_spread', label: '位选型目标跨度', group: '形态', type: 'float', min: 0, max: 8, step: 0.5, desc: '3D/排列3 的和值目标覆盖总宽度（σ 单位，默认 2.0 即均值 ±1σ）' },
-  { key: 'weight_floor', label: '权重保底', group: '抽样', type: 'float', min: 0.01, max: 1, step: 0.01, desc: '热/冷/遗漏加权时每号最低权重，避免硬性排除' },
-  { key: 'candidate_count', label: '候选池规模', group: '抽样', type: 'int', min: 20, max: 600, step: 20, desc: '贪心选注前生成的候选数量；越大计算越慢' },
-  { key: 'shape_attempts', label: '典型域尝试次数', group: '抽样', type: 'int', min: 20, max: 500, step: 20, desc: '单注落入典型域的最大尝试次数' },
-  { key: 'shape_penalty', label: '形态惩罚系数', group: '抽样', type: 'float', min: 0, max: 5, step: 0.1, desc: '后端留样核验中形态偏离的扣分权重' },
-  { key: 'pool_keep', label: '留样候选保留数', group: '抽样', type: 'int', min: 4, max: 64, step: 2, desc: '后端留样每注从多少高分候选中挑选' },
+  { key: 'strategy', label: '策略类型', group: '策略', type: 'enum', options: ['theory', 'hot', 'cold', 'omit', 'random'], effect: 'path', desc: 'theory=形态去偏；hot/cold/omit=按统计加权；random=均匀对照' },
+  { key: 'pick_count', label: '每期单式注数', group: '覆盖', type: 'int', min: 1, max: 20, step: 1, effect: 'structural', desc: '每期留样/推荐的单式注数；注数越多期级覆盖越高，成本线性增加' },
+  { key: 'distinct_extra', label: '副球位去重', group: '覆盖', type: 'bool', effect: 'structural', desc: '蓝球/后区/特别号跨注尽量不重复；注级概率不变，提高期级至少中一注概率' },
+  { key: 'diverse_weight_main', label: '主球位分散权重', group: '覆盖', type: 'float', min: 0, max: 10, step: 0.5, effect: 'path', desc: '贪心选注时主球位新增号码的权重' },
+  { key: 'diverse_weight_extra', label: '副球位分散权重', group: '覆盖', type: 'float', min: 0, max: 10, step: 0.5, effect: 'path', desc: '贪心选注时副球位新增号码的权重' },
+  { key: 'sum_sigma', label: '和值 σ 倍数', group: '形态', type: 'float', min: 0.3, max: 3, step: 0.1, effect: 'path', desc: '理论均衡时将和值约束在均值 ±Nσ；越小越贴近中心' },
+  { key: 'span_quantile_lo', label: '跨度分位下界', group: '形态', type: 'float', min: 0.01, max: 0.49, step: 0.01, effect: 'path', desc: '跨度精确分布的分位下界（默认 P10）' },
+  { key: 'span_quantile_hi', label: '跨度分位上界', group: '形态', type: 'float', min: 0.51, max: 0.99, step: 0.01, effect: 'path', desc: '跨度精确分布的分位上界（默认 P90）' },
+  { key: 'hyper_sigma', label: '奇偶/大小 σ 倍数', group: '形态', type: 'float', min: 0.3, max: 3, step: 0.1, effect: 'path', desc: '超几何分布 ±Nσ 边界，规避全奇/全偶等扎堆形态' },
+  { key: 'band_min_per', label: '复式三区间保底', group: '形态', type: 'int', min: 0, max: 3, step: 1, effect: 'path', desc: '复式号池在低/中/高三个区间各保底选码数' },
+  { key: 'target_spread', label: '位选型目标跨度', group: '形态', type: 'float', min: 0, max: 8, step: 0.5, effect: 'path', desc: '3D/排列3 的和值目标覆盖总宽度（σ 单位，默认 2.0 即均值 ±1σ）' },
+  { key: 'weight_floor', label: '权重保底', group: '抽样', type: 'float', min: 0.01, max: 1, step: 0.01, effect: 'sampling', desc: '热/冷/遗漏加权时每号最低权重，避免硬性排除' },
+  { key: 'candidate_count', label: '候选池规模', group: '抽样', type: 'int', min: 20, max: 600, step: 20, effect: 'sampling', desc: '贪心选注前生成的候选数量；越大计算越慢' },
+  { key: 'shape_attempts', label: '典型域尝试次数', group: '抽样', type: 'int', min: 20, max: 500, step: 20, effect: 'sampling', desc: '单注落入典型域的最大尝试次数' },
+  { key: 'shape_penalty', label: '形态惩罚系数', group: '抽样', type: 'float', min: 0, max: 5, step: 0.1, effect: 'sampling', desc: '后端留样核验中形态偏离的扣分权重' },
+  { key: 'pool_keep', label: '留样候选保留数', group: '抽样', type: 'int', min: 4, max: 64, step: 2, effect: 'sampling', desc: '后端留样每注从多少高分候选中挑选' },
 ]
+
+export const EFFECT_META: Record<StrategyEffect, { label: string; desc: string; type: 'success' | 'info' | 'warning' }> = {
+  structural: { label: '结构杠杆', desc: '有可证的期级中奖率影响', type: 'success' },
+  path: { label: '路径型（极差<0.02pp）', desc: '只改变随机路径，不改变期级中奖率', type: 'info' },
+  sampling: { label: '抽样/性能', desc: '只影响候选与计算量，不改变概率', type: 'warning' },
+}

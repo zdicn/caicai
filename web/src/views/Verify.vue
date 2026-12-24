@@ -396,6 +396,11 @@
         <div class="card-header-inline">
           <span>策略参数敏感性 · 精确理论扫参</span>
           <el-text type="info" size="small">最近 {{ paramLab?.cutoffs?.length || 8 }} 期真实截止点 · 精确组合理论，无历史拟合/无种子运气</el-text>
+          <div style="margin-left:auto; display:flex; align-items:center; gap:6px">
+            <span style="font-size:var(--fs-xs); color:var(--color-muted)">样本期</span>
+            <el-input-number v-model="paramSamples" :min="1" :max="30" size="small" controls-position="right" style="width:90px" />
+            <el-button size="small" type="primary" plain @click="loadParamLab">重跑</el-button>
+          </div>
         </div>
       </template>
       <template v-if="paramLab">
@@ -417,6 +422,10 @@
           </div>
         </div>
         <div class="param-sensitive">{{ paramLab.conclusion }}</div>
+        <div class="param-sensitive" style="margin-bottom:8px">
+          <b>结构杠杆</b>：<span v-if="(paramLab.most_sensitive || []).length">{{ (paramLab.most_sensitive || []).join('、') }}</span>
+          <span v-else>无（所有参数极差 &lt;0.1pp，只改变随机路径，不改变期级中奖率）</span>
+        </div>
         <el-table :data="paramLab.rows" size="small" max-height="360" style="width: 100%; margin-top: 8px">
           <el-table-column prop="label" label="参数" width="140" />
           <el-table-column prop="value" label="取值" width="96" />
@@ -566,6 +575,7 @@ const coverPoolMode = ref<'balanced' | 'hot' | 'random'>('balanced')
 const coverRounds = ref(100)
 const paramLab = ref<ParamLabResult | null>(null)
 const paramLoading = ref(false)
+const paramSamples = ref(8)
 const isPositional = computed(() => (lotteryStore.current?.balls?.[0]?.count ?? 6) === 1)
 const emptyInference: InferenceResult = {
   wilson_round_win_ci: [0, 0], random_round_win_ci: [0, 0], mcnemar_b: 0, mcnemar_c: 0,
@@ -690,7 +700,7 @@ async function loadParamLab() {
   if (!code.value) return
   paramLoading.value = true
   try {
-    paramLab.value = await api.paramLab(code.value, 8)
+    paramLab.value = await api.paramLab(code.value, paramSamples.value)
   } finally {
     paramLoading.value = false
   }

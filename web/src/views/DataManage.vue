@@ -320,7 +320,7 @@ async function doCheck() {
       ElMessage.success(`数据完整：共 ${res.total} 期`)
     } else {
       ElMessageBox.alert(
-        `重复期号：${res.duplicates?.join(', ') || '无'}<br/>缺期：${res.gaps?.join('<br/>') || '无'}`,
+        `重复期号：${res.duplicates?.join(', ') || '无'}<br/>缺期：${res.gaps?.join('<br/>') || '无'}<br/>号码异常：${res.invalid_balls?.join('<br/>') || '无'}<br/>日期异常：${res.date_issues?.join('<br/>') || '无'}`,
         '完整性检查结果',
         { dangerouslyUseHTMLString: true }
       )

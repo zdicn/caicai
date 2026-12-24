@@ -265,6 +265,62 @@
       </template>
     </el-card>
 
+    <el-card style="margin-bottom: 16px" v-loading="paramLoading">
+      <template #header>
+        <div class="card-header-inline">
+          <span>策略参数敏感性 · 精确理论扫参</span>
+          <el-text type="info" size="small">最近 {{ paramLab?.cutoffs?.length || 8 }} 期真实截止点 · 精确组合理论，无历史拟合/无种子运气</el-text>
+        </div>
+      </template>
+      <template v-if="paramLab">
+        <div class="inference-grid">
+          <div class="inference-cell">
+            <div class="inference-cell__label">当前配置 · 期级中奖率</div>
+            <div class="inference-cell__value">{{ (paramLab.baseline.exact_round_win_prob * 100).toFixed(1) }}%</div>
+            <div class="inference-cell__sub">独立注对照 {{ (paramLab.baseline.independent_prob * 100).toFixed(1) }}% · 结构增益 {{ paramLab.baseline.structure_gain >= 0 ? '+' : '' }}{{ (paramLab.baseline.structure_gain * 100).toFixed(1) }}pp · ¥{{ paramLab.baseline.cost }}/期</div>
+          </div>
+          <div class="inference-cell">
+            <div class="inference-cell__label">纯随机基线 · 期级中奖率</div>
+            <div class="inference-cell__value">{{ (paramLab.pure_random.exact_round_win_prob * 100).toFixed(1) }}%</div>
+            <div class="inference-cell__sub">差 {{ paramLab.pure_random.delta_pp >= 0 ? '+' : '' }}{{ paramLab.pure_random.delta_pp.toFixed(2) }}pp · ¥{{ paramLab.pure_random.cost }}/期</div>
+          </div>
+          <div class="inference-cell">
+            <div class="inference-cell__label">理论回报率（所有参数恒定）</div>
+            <div class="inference-cell__value">{{ (paramLab.expected_roi * 100).toFixed(1) }}%</div>
+            <div class="inference-cell__sub">固定奖 {{ (paramLab.fixed_roi * 100).toFixed(1) }}% · 期望奖金不随策略变化</div>
+          </div>
+        </div>
+        <div class="param-sensitive">{{ paramLab.conclusion }}</div>
+        <el-table :data="paramLab.rows" size="small" max-height="360" style="width: 100%; margin-top: 8px">
+          <el-table-column prop="label" label="参数" width="140" />
+          <el-table-column prop="value" label="取值" width="96" />
+          <el-table-column label="精确期级概率" width="120" align="right">
+            <template #default="{ row }">{{ (row.exact_round_win_prob * 100).toFixed(2) }}%</template>
+          </el-table-column>
+          <el-table-column label="相对当前配置" width="120" align="right">
+            <template #default="{ row }">
+              <span :class="row.delta_pp > 0 ? 'delta-up' : row.delta_pp < 0 ? 'delta-down' : 'sub-text'">
+                {{ row.delta_pp > 0 ? '+' : '' }}{{ row.delta_pp.toFixed(2) }}pp
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="结构增益" width="110" align="right">
+            <template #default="{ row }">{{ (row.structure_gain * 100).toFixed(2) }}pp</template>
+          </el-table-column>
+          <el-table-column label="该参数极差" width="110" align="right">
+            <template #default="{ row }">{{ (paramLab?.param_span_pp?.[row.param] ?? 0).toFixed(2) }}pp</template>
+          </el-table-column>
+          <el-table-column label="成本 / 每元覆盖" width="150" align="right">
+            <template #default="{ row }">¥{{ row.cost }} / {{ (row.coverage_per_yuan * 100).toFixed(3) }}%</template>
+          </el-table-column>
+          <el-table-column label="期望中奖注" width="110" align="right">
+            <template #default="{ row }">{{ row.expected_tickets.toFixed(3) }}</template>
+          </el-table-column>
+        </el-table>
+        <div class="verify-rule verify-rule--note">{{ paramLab.note }}</div>
+      </template>
+    </el-card>
+
     <el-card>
       <template #header>
         <span>逐期核验明细 · 点击行展开 {{ pc }} 注号码</span>
@@ -339,6 +395,7 @@ import {
   type CompoundOddsResult,
   type CoverLabResult,
   type InferenceResult,
+  type ParamLabResult,
 } from '@/api'
 import { TICKET_PRICE, ticketCost } from '@/domain/lottery'
 import { useLotteryStore } from '@/stores/lottery'
@@ -372,6 +429,8 @@ const coverBudget = ref(42)
 const coverKeep = ref(5)
 const coverPoolMode = ref<'balanced' | 'hot' | 'random'>('balanced')
 const coverRounds = ref(100)
+const paramLab = ref<ParamLabResult | null>(null)
+const paramLoading = ref(false)
 const isPositional = computed(() => (lotteryStore.current?.balls?.[0]?.count ?? 6) === 1)
 const emptyInference: InferenceResult = {
   wilson_round_win_ci: [0, 0], random_round_win_ci: [0, 0], mcnemar_b: 0, mcnemar_c: 0,
@@ -486,6 +545,16 @@ async function loadCover() {
   }
 }
 
+async function loadParamLab() {
+  if (!code.value) return
+  paramLoading.value = true
+  try {
+    paramLab.value = await api.paramLab(code.value, 8)
+  } finally {
+    paramLoading.value = false
+  }
+}
+
 function renderChart() {
   if (!chartRef.value || !result.value) return
   if (!chart) chart = echarts.init(chartRef.value)
@@ -525,10 +594,12 @@ onMounted(async () => {
   resetCoverDefaults()
   load()
   loadCover()
+  loadParamLab()
   window.addEventListener('resize', onResize)
 })
 watch([code, () => windowStore.window, () => strategyStore.configJSON], () => load())
-watch(code, () => { resetCoverDefaults(); loadCover() })
+watch(code, () => { resetCoverDefaults(); loadCover(); loadParamLab() })
+watch(() => strategyStore.configJSON, () => loadParamLab())
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   chart?.dispose()
@@ -565,6 +636,9 @@ onBeforeUnmount(() => {
 .cover-controls__label { font-size: var(--fs-xs); color: var(--color-muted); }
 .cover-guarantee { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--fs-xs); color: var(--color-muted); }
 .cover-guarantee b { font-family: var(--font-mono); color: var(--color-text); }
+.param-sensitive { margin-top: 12px; font-size: var(--fs-xs); color: var(--color-muted); }
+.delta-up { color: var(--color-danger); font-family: var(--font-mono); font-weight: 600; }
+.delta-down { color: var(--color-good); font-family: var(--font-mono); font-weight: 600; }
 :deep(.ball-num + .ball-num) { margin-left: 0; }
 @media (max-width: 1100px) { .verify-kpis { grid-template-columns: repeat(3, 1fr); } .inference-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .verify-kpis { grid-template-columns: 1fr; } }

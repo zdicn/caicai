@@ -22,8 +22,8 @@ type Scheduler struct {
 	draws     *DrawService
 	flog      *repository.FetchLogRepo
 	cfg       SchedulerConfig
-	ledger    *LedgerService  // 前瞻台账（可为 nil）
-	ledgerCfg strategy.Config // 冻结方案使用的策略参数
+	ledger       *LedgerService          // 前瞻台账（可为 nil）
+	ledgerConfig func() strategy.Config // 冻结方案使用的实时策略配置
 
 	mu   sync.Mutex
 	once bool // 单飞：是否有抓取在进行
@@ -60,13 +60,14 @@ func NewScheduler(draws *DrawService, flog *repository.FetchLogRepo, cfg Schedul
 	if cfg.MaxBackfill <= 0 {
 		cfg.MaxBackfill = 5000
 	}
-	return &Scheduler{draws: draws, flog: flog, cfg: cfg, ledgerCfg: strategy.Default(), state: UpdateState{Results: map[string]*FetchResult{}}}
+	return &Scheduler{draws: draws, flog: flog, cfg: cfg, state: UpdateState{Results: map[string]*FetchResult{}}}
 }
 
-// SetLedger 注入前瞻台账钩子：每轮抓取结束后自动结算旧方案并冻结当前 cutoff 的下一期
-func (s *Scheduler) SetLedger(l *LedgerService, cfg strategy.Config) {
+// SetLedger 注入前瞻台账钩子：每轮抓取结束后自动结算旧方案并冻结当前 cutoff 的下一期。
+// cfgProvider 每次冻结时读取当前生效策略配置，使前端调参无需重启即可生效。
+func (s *Scheduler) SetLedger(l *LedgerService, cfgProvider func() strategy.Config) {
 	s.ledger = l
-	s.ledgerCfg = cfg.Normalize()
+	s.ledgerConfig = cfgProvider
 }
 
 // Start 启动后台调度循环（非阻塞）
@@ -171,7 +172,11 @@ func (s *Scheduler) runAll(trigger string) {
 		s.setState(func(st *UpdateState) { st.Results[code] = res })
 	}
 	if s.ledger != nil {
-		if err := s.ledger.SettleAndFreeze(s.ledgerCfg); err != nil {
+		cfg := strategy.Default()
+		if s.ledgerConfig != nil {
+			cfg = s.ledgerConfig()
+		}
+		if err := s.ledger.SettleAndFreeze(cfg); err != nil {
 			log.Printf("[ledger] 自动结算/冻结失败: %v", err)
 		}
 	}

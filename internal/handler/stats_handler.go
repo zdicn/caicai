@@ -17,11 +17,12 @@ import (
 
 // StatsHandler 数据分析相关
 type StatsHandler struct {
-	svc *service.StatsService
+	svc   *service.StatsService
+	store *strategy.Store
 }
 
-func NewStatsHandler(svc *service.StatsService) *StatsHandler {
-	return &StatsHandler{svc: svc}
+func NewStatsHandler(svc *service.StatsService, store *strategy.Store) *StatsHandler {
+	return &StatsHandler{svc: svc, store: store}
 }
 
 func bindReq(c *gin.Context) (stats.StatsRequest, bool) {
@@ -428,6 +429,34 @@ func (h *StatsHandler) CoverLab(c *gin.Context) {
 		PoolMode:     c.DefaultQuery("pool_mode", "balanced"),
 	}
 	res, err := h.svc.CoverLab(req)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// ParamLab GET /api/v1/stats/param-lab 策略参数精确理论敏感性实验
+func (h *StatsHandler) ParamLab(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	cfg := strategy.Default()
+	if h.store != nil {
+		cfg = h.store.Get()
+	}
+	if c.Request.URL.Query().Has("config") {
+		var err error
+		cfg, err = strategy.ParseJSON(c.Query("config"))
+		if err != nil {
+			fail(c, 400, err.Error())
+			return
+		}
+	}
+	samples := atoiDefault(c.Query("samples"), 8)
+	res, err := h.svc.ParamLab(code, cfg, samples)
 	if err != nil {
 		fail(c, 400, err.Error())
 		return

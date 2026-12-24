@@ -44,6 +44,10 @@ func main() {
 	if err := lotteryRepo.EnsurePredefined(); err != nil {
 		log.Fatalf("初始化彩种配置失败: %v", err)
 	}
+	strategyStore, err := strategy.NewStore(filepath.Join(cfg.DataDir, "strategy.json"))
+	if err != nil {
+		log.Fatalf("加载策略配置失败: %v", err)
+	}
 
 	statsSvc := service.NewStatsService(drawRepo, lotteryRepo, cache.New(0))
 	drawSvc := service.NewDrawService(drawRepo, lotteryRepo, statsSvc, flogRepo)
@@ -55,13 +59,14 @@ func main() {
 		Limit:       cfg.AutoUpdateLimit,
 		MaxBackfill: cfg.AutoMaxBackfill,
 	})
-	scheduler.SetLedger(ledgerSvc, strategy.Default())
+	scheduler.SetLedger(ledgerSvc, strategyStore.Get)
 	scheduler.Start() // 每日定时 + 启动补抓
 
 	drawH := handler.NewDrawHandler(drawSvc, scheduler)
-	statsH := handler.NewStatsHandler(statsSvc)
+	statsH := handler.NewStatsHandler(statsSvc, strategyStore)
 	lotteryH := handler.NewLotteryHandler(lotteryRepo)
 	ledgerH := handler.NewLedgerHandler(ledgerSvc)
+	strategyH := handler.NewStrategyHandler(strategyStore)
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
@@ -74,7 +79,7 @@ func main() {
 		webFS = sub
 	}
 
-	router.Setup(r, drawH, statsH, lotteryH, ledgerH, webFS)
+	router.Setup(r, drawH, statsH, lotteryH, ledgerH, strategyH, webFS)
 
 	log.Printf("彩票概率统计工具启动: http://localhost:%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {

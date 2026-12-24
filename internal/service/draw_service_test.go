@@ -38,8 +38,8 @@ func TestCheckCrossYearIssues(t *testing.T) {
 
 	// 同年真断档仍须检出
 	require.NoError(t, svc.draws.Create([]model.Draw{
-		{LotteryCode: "ssq", Issue: "2026001", DrawDate: "2026-01-01", Numbers: "01,02,03,04,05,06"},
-		{LotteryCode: "ssq", Issue: "2026005", DrawDate: "2026-01-05", Numbers: "01,02,03,04,05,06"},
+		{LotteryCode: "ssq", Issue: "2026001", DrawDate: "2026-01-01", Numbers: "01,02,03,04,05,06", Special: "12"},
+		{LotteryCode: "ssq", Issue: "2026005", DrawDate: "2026-01-05", Numbers: "01,02,03,04,05,06", Special: "12"},
 	}))
 	res2, err := svc.Check("ssq")
 	require.NoError(t, err)

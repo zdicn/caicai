@@ -195,13 +195,14 @@ func (c Config) Normalize() Config {
 // ConfigResponse GET /api/v1/strategy/config 响应
 type ConfigResponse struct {
 	Default Config   `json:"default"`
+	Active  Config   `json:"active"` // 当前持久化生效配置（自动抓取/前瞻台账使用）
 	Presets []Preset `json:"presets"`
 	Fields  []Field  `json:"fields"`
 }
 
-// Info 返回策略模块元信息
-func Info() ConfigResponse {
-	return ConfigResponse{Default: Default(), Presets: Presets(), Fields: Fields()}
+// Info 返回策略模块元信息；active 为当前生效配置。
+func Info(active Config) ConfigResponse {
+	return ConfigResponse{Default: Default(), Active: active.Normalize(), Presets: Presets(), Fields: Fields()}
 }
 
 // ParseJSON 解析完整策略配置并规范化；空字符串返回默认配置。

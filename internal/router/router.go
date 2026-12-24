@@ -10,12 +10,13 @@ import (
 )
 
 // Setup 注册全部路由
-func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandler, lotteryH *handler.LotteryHandler, ledgerH *handler.LedgerHandler, webFS fs.FS) {
+func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandler, lotteryH *handler.LotteryHandler, ledgerH *handler.LedgerHandler, strategyH *handler.StrategyHandler, webFS fs.FS) {
 	// API
 	api := r.Group("/api/v1")
 	{
 		api.GET("/lotteries", lotteryH.List)
-		api.GET("/strategy/config", handler.NewStrategyHandler().Config)
+		api.GET("/strategy/config", strategyH.Config)
+		api.PUT("/strategy/config", strategyH.Update)
 		api.GET("/draws", drawH.List)
 		api.GET("/draws/recent", drawH.Recent)
 		api.GET("/draws/export", drawH.Export)
@@ -48,6 +49,7 @@ func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandl
 		api.GET("/stats/audit", statsH.Audit)
 		api.GET("/stats/scope", statsH.Scope)
 		api.GET("/stats/cover-lab", statsH.CoverLab)
+		api.GET("/stats/param-lab", statsH.ParamLab)
 		api.GET("/stats/compound-odds", statsH.CompoundOdds)
 		api.GET("/stats/payout", statsH.Payout)
 		api.GET("/stats/export", statsH.ExportStats)

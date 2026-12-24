@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"caipiao/internal/fetcher"
 	"caipiao/internal/importer"
+	"caipiao/internal/lottery"
 	"caipiao/internal/model"
 	"caipiao/internal/repository"
 )
@@ -123,13 +126,121 @@ func (s *DrawService) DeleteBatch(code string) (int64, error) {
 
 // CheckResult 数据完整性检查结果
 type CheckResult struct {
-	Total      int      `json:"total"`
-	Duplicates []string `json:"duplicates"` // 重复期号
-	Gaps       []string `json:"gaps"`       // 缺期提示（期号断档）
-	Ok         bool     `json:"ok"`
+	Total        int      `json:"total"`
+	Duplicates   []string `json:"duplicates"`    // 重复期号
+	Gaps         []string `json:"gaps"`          // 缺期提示（期号断档）
+	InvalidBalls []string `json:"invalid_balls"` // 号码组越界/重复/数量不符
+	DateIssues   []string `json:"date_issues"`   // 开奖日期倒挂或与期号顺序冲突
+	Ok           bool     `json:"ok"`
 }
 
-// Check 完整性检查：重复期号 + 期号断档
+const maxCheckDetails = 30
+
+func appendCheckDetail(dst *[]string, msg string) {
+	if len(*dst) < maxCheckDetails {
+		*dst = append(*dst, msg)
+	}
+}
+
+// parseIntList 解析逗号/空格/竖线分隔的号码串。
+func parseIntList(s string) ([]int, error) {
+	parts := strings.FieldsFunc(s, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '|' || r == '，'
+	})
+	out := make([]int, 0, len(parts))
+	for _, p := range parts {
+		v, err := strconv.Atoi(p)
+		if err != nil {
+			return nil, fmt.Errorf("非法号码 %q", p)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// validateDrawBalls 按彩种球位规格校验单期号码合法性（越界、组内重复、数量不符、主副球重叠）。
+func validateDrawBalls(d model.Draw, balls []lottery.BallSpec) string {
+	nums, err := parseIntList(d.Numbers)
+	if err != nil {
+		return d.Issue + ": 号码不可解析"
+	}
+	seen := map[int]bool{}
+	checkGroup := func(vals []int, spec lottery.BallSpec, allowDup bool) string {
+		if !allowDup && len(vals) != spec.Count {
+			return fmt.Sprintf("应为 %d 个，实际 %d 个", spec.Count, len(vals))
+		}
+		for _, v := range vals {
+			if v < spec.Min || v > spec.Max {
+				return fmt.Sprintf("号码 %02d 超出 [%d,%d]", v, spec.Min, spec.Max)
+			}
+			if !allowDup {
+				if seen[v] {
+					return fmt.Sprintf("号码 %02d 重复", v)
+				}
+				seen[v] = true
+			}
+		}
+		return ""
+	}
+	if len(balls) > 0 && balls[0].Count == 1 { // 位选型：百/十/个三位独立，允许同数字
+		if len(balls) != 3 || len(nums) != 3 {
+			return d.Issue + ": 位选型应为 3 位号码"
+		}
+		for i, v := range nums {
+			if v < balls[i].Min || v > balls[i].Max {
+				return fmt.Sprintf("%s: 第 %d 位 %02d 超出 [%d,%d]", d.Issue, i+1, v, balls[i].Min, balls[i].Max)
+			}
+		}
+		if strings.TrimSpace(d.Special) != "" {
+			return d.Issue + ": 位选型不应有特别号"
+		}
+		return ""
+	}
+	if len(balls) < 2 {
+		return ""
+	}
+	if msg := checkGroup(nums, balls[0], false); msg != "" {
+		return d.Issue + ": 主球位 " + msg
+	}
+	specials, err := parseIntList(d.Special)
+	if err != nil {
+		return d.Issue + ": 特别号不可解析"
+	}
+	wantSpecial := 0
+	for _, b := range balls[1:] {
+		wantSpecial += b.Count
+	}
+	if len(specials) != wantSpecial {
+		return fmt.Sprintf("%s: 副球位应为 %d 个，实际 %d 个", d.Issue, wantSpecial, len(specials))
+	}
+	// 仅当副球位与主球位共用同一号码池（七乐彩 1~30）时，才要求主副球位不重叠；
+	// 双色球蓝球 1~16、大乐透后区 1~12 为独立奖池，允许与主球位同号。
+	samePool := balls[1].Min == balls[0].Min && balls[1].Max == balls[0].Max
+	extraSeen := map[int]bool{}
+	idx := 0
+	for _, b := range balls[1:] {
+		part := specials[idx : idx+b.Count]
+		idx += b.Count
+		for _, v := range part {
+			if v < b.Min || v > b.Max {
+				return fmt.Sprintf("%s: 副球位 %02d 超出 [%d,%d]", d.Issue, v, b.Min, b.Max)
+			}
+			if extraSeen[v] {
+				return fmt.Sprintf("%s: 副球位号码 %02d 重复", d.Issue, v)
+			}
+			extraSeen[v] = true
+			if samePool {
+				if seen[v] {
+					return fmt.Sprintf("%s: 主副球位号码 %02d 重复", d.Issue, v)
+				}
+				seen[v] = true
+			}
+		}
+	}
+	return ""
+}
+
+// Check 完整性检查：重复期号 + 期号断档 + 号码合法性 + 日期单调性
 func (s *DrawService) Check(code string) (*CheckResult, error) {
 	if code == "" {
 		return nil, fmt.Errorf("缺少彩种代码")
@@ -138,11 +249,54 @@ func (s *DrawService) Check(code string) (*CheckResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	spec, ok := lottery.ByCode(code)
+	if !ok {
+		return nil, fmt.Errorf("彩种 %s 不存在", code)
+	}
+	balls := spec.Balls
 	res := &CheckResult{Total: len(draws), Ok: true}
+	for _, d := range draws {
+		if msg := validateDrawBalls(d, balls); msg != "" {
+			appendCheckDetail(&res.InvalidBalls, msg)
+			res.Ok = false
+		}
+	}
+	// 日期单调性：按开奖日期升序检查重复/倒挂（日期格式统一为 YYYY-MM-DD）
+	byDate := append([]model.Draw(nil), draws...)
+	sort.Slice(byDate, func(i, j int) bool {
+		if byDate[i].DrawDate != byDate[j].DrawDate {
+			return byDate[i].DrawDate < byDate[j].DrawDate
+		}
+		return byDate[i].Issue < byDate[j].Issue
+	})
+	for i := 1; i < len(byDate); i++ {
+		if byDate[i].DrawDate != "" && byDate[i].DrawDate == byDate[i-1].DrawDate && byDate[i].Issue != byDate[i-1].Issue {
+			appendCheckDetail(&res.DateIssues, fmt.Sprintf("%s 与 %s 同为 %s 开奖", byDate[i].Issue, byDate[i-1].Issue, byDate[i].DrawDate))
+			res.Ok = false
+		}
+	}
+	// 期号与日期方向一致性：仅在期号位数相同（无跨年格式切换）时检查
+	sameWidth := len(draws) > 0
+	for i := 1; i < len(draws); i++ {
+		if len(draws[i].Issue) != len(draws[0].Issue) {
+			sameWidth = false
+			break
+		}
+	}
+	if sameWidth {
+		byIssue := append([]model.Draw(nil), draws...)
+		sort.Slice(byIssue, func(i, j int) bool { return byIssue[i].Issue < byIssue[j].Issue })
+		for i := 1; i < len(byIssue); i++ {
+			if byIssue[i].DrawDate != "" && byIssue[i-1].DrawDate != "" && byIssue[i].DrawDate < byIssue[i-1].DrawDate {
+				appendCheckDetail(&res.DateIssues, fmt.Sprintf("%s(%s) 早于 %s(%s)", byIssue[i].Issue, byIssue[i].DrawDate, byIssue[i-1].Issue, byIssue[i-1].DrawDate))
+				res.Ok = false
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for _, d := range draws {
 		if seen[d.Issue] {
-			res.Duplicates = append(res.Duplicates, d.Issue)
+			appendCheckDetail(&res.Duplicates, d.Issue)
 			res.Ok = false
 		}
 		seen[d.Issue] = true
@@ -176,7 +330,7 @@ func (s *DrawService) Check(code string) (*CheckResult, error) {
 				continue // 跨年或格式切换
 			}
 			if cur-prev > 1 {
-				res.Gaps = append(res.Gaps, fmt.Sprintf("%d ~ %d 之间缺失 %d 期", prev, cur, cur-prev-1))
+				appendCheckDetail(&res.Gaps, fmt.Sprintf("%d ~ %d 之间缺失 %d 期", prev, cur, cur-prev-1))
 				res.Ok = false
 			}
 		}

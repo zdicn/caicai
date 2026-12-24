@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"caipiao/internal/cache"
@@ -536,6 +537,50 @@ func (s *StatsService) CoverLab(req stats.CoverLabRequest) (*stats.CoverLabResul
 		return nil, err
 	}
 	res.LotteryName = cfg.Name
+	s.cache.Set(key, res)
+	return res, nil
+}
+
+// ParamLab 策略参数精确理论敏感性实验：取最近 samples 期真实期号作为截止点，
+// 用生产同源算法与精确组合理论评估各参数对期级覆盖的影响。
+func (s *StatsService) ParamLab(code string, cfg strategy.Config, samples int) (*stats.ParamLabResult, error) {
+	if samples < 1 {
+		samples = 8
+	}
+	if samples > 30 {
+		samples = 30
+	}
+	cfg = cfg.Normalize()
+	key := cache.MakeKey(code, "param-lab", map[string]string{
+		"samples": fmt.Sprintf("%d", samples), "cfg": ConfigFingerprint(cfg),
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.ParamLabResult), nil
+	}
+	draws, lcfg, err := s.load(stats.StatsRequest{LotteryCode: code})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(draws, func(i, j int) bool {
+		if draws[i].DrawDate != draws[j].DrawDate {
+			return draws[i].DrawDate < draws[j].DrawDate
+		}
+		return draws[i].Issue < draws[j].Issue
+	})
+	if len(draws) == 0 {
+		return nil, fmt.Errorf("彩种 %s 无开奖数据", code)
+	}
+	if len(draws) > samples {
+		draws = draws[len(draws)-samples:]
+	}
+	cutoffs := make([]string, 0, len(draws))
+	for _, d := range draws {
+		cutoffs = append(cutoffs, d.Issue)
+	}
+	res, err := stats.ParamLab(code, lcfg.Name, lcfg.Balls, cutoffs, cfg)
+	if err != nil {
+		return nil, err
+	}
 	s.cache.Set(key, res)
 	return res, nil
 }

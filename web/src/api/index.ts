@@ -315,6 +315,36 @@ export interface VerifySummary {
   fixed_roi: number
   reference_roi: number
 }
+export interface ParamLabRow {
+  label: string
+  param: string
+  value: string
+  pick_count: number
+  cost: number
+  exact_round_win_prob: number
+  independent_prob: number
+  structure_gain: number
+  delta_pp: number
+  coverage_per_yuan: number
+  expected_tickets: number
+  approximate_count: number
+}
+
+export interface ParamLabResult {
+  lottery_code: string
+  lottery_name: string
+  cutoffs: string[]
+  baseline: ParamLabRow
+  pure_random: ParamLabRow
+  expected_roi: number
+  fixed_roi: number
+  rows: ParamLabRow[]
+  param_span_pp: Record<string, number>
+  most_sensitive: string[]
+  conclusion: string
+  note: string
+}
+
 export interface VerifyResult {
   lottery_code: string
   lottery_name: string
@@ -622,6 +652,9 @@ export const api = {
   scope: (params: any) => http.get<never, ScopeResult>('/stats/scope', { params }),
   compoundOdds: (code: string) => http.get<never, CompoundOddsResult>('/stats/compound-odds', { params: { lottery_code: code } }),
   payout: (code: string) => http.get<never, PayoutResult>('/stats/payout', { params: { lottery_code: code } }),
+  paramLab: (code: string, samples = 8) => http.get<never, ParamLabResult>('/stats/param-lab', { params: { lottery_code: code, samples } }),
+  strategyConfig: () => http.get<never, { active: StrategyConfig }>('/strategy/config'),
+  strategySave: (config: StrategyConfig) => http.put<never, { active: StrategyConfig }>('/strategy/config', { config }),
   ledgerSummary: (code?: string) => http.get<never, LedgerSummary>('/ledger/summary', { params: code ? { lottery_code: code } : {} }),
   ledgerEntries: (code?: string, limit = 100) => http.get<never, LedgerEntry[]>('/ledger/entries', { params: { ...(code ? { lottery_code: code } : {}), limit } }),
   ledgerFreeze: (body?: { lottery_code?: string; config?: any }) => http.post<never, any>('/ledger/freeze', body || {}),

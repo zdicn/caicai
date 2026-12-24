@@ -144,6 +144,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLotteryStore } from '@/stores/lottery'
+import { useStrategyStore } from '@/stores/strategy'
 import { useStatsWindowStore, WINDOW_OPTIONS, type StatsWindow } from '@/stores/statsWindow'
 import Icon from '@/components/Icon.vue'
 import DataScopeBar from '@/components/DataScopeBar.vue'
@@ -151,6 +152,7 @@ import type { Lottery } from '@/api'
 
 const route = useRoute()
 const lotteryStore = useLotteryStore()
+const strategyStore = useStrategyStore()
 const windowStore = useStatsWindowStore()
 const isAnalysis = computed(() => route.path.startsWith('/stats/'))
 const winModel = computed({
@@ -201,6 +203,7 @@ function onKey(e: KeyboardEvent) {
 
 onMounted(() => {
   lotteryStore.load()
+  strategyStore.hydrate()
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
   window.addEventListener('resize', onResize)

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { api } from '@/api'
 import {
   DEFAULT_STRATEGY_CONFIG,
   STRATEGY_PRESETS,
@@ -22,6 +23,7 @@ export const useStrategyStore = defineStore('strategy', {
   state: () => ({
     config: load(),
     presetKey: 'balanced',
+    persisted: false,
   }),
   getters: {
     /** 传给后端 /stats/verify 的 config query 值 */
@@ -36,9 +38,32 @@ export const useStrategyStore = defineStore('strategy', {
     },
   },
   actions: {
+    /** 以服务端持久化的活动配置为准；首次使用时把本地配置同步给服务端 */
+    async hydrate() {
+      try {
+        const res = await api.strategyConfig()
+        if (res?.active) {
+          this.config = normalizeStrategyConfig(res.active)
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+          this.presetKey = this.activePreset
+        } else {
+          await api.strategySave(this.config)
+        }
+        this.persisted = true
+      } catch {
+        // 服务端不可用时使用本地配置，不影响页面展示
+      }
+    },
+    commit() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+      this.presetKey = this.activePreset
+      api.strategySave(this.config)
+        .then(() => { this.persisted = true })
+        .catch(() => { this.persisted = false })
+    },
     setField<K extends keyof StrategyConfig>(key: K, value: StrategyConfig[K]) {
       this.config = normalizeStrategyConfig({ ...this.config, [key]: value })
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+      this.commit()
     },
     setStrategy(kind: StrategyKind) {
       this.setField('strategy', kind)
@@ -47,8 +72,7 @@ export const useStrategyStore = defineStore('strategy', {
       const p = STRATEGY_PRESETS.find((x) => x.key === key)
       if (!p) return
       this.config = { ...p.config }
-      this.presetKey = p.key
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+      this.commit()
     },
     reset() {
       this.applyPreset('balanced')

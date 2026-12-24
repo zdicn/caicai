@@ -2,7 +2,7 @@
 
 - **项目代号**：caipiao
 - **技术栈**：Go（后端）+ Vue 3 / TypeScript（前端）
-- **文档版本**：v0.31（结构感知精确理论基线 + 前瞻留样审计台账）
+- **文档版本**：v0.32（策略配置持久化 + 精确理论参数敏感性 + 数据完整性审计）
 - **日期**：2026-12-24
 - **状态**：已实现，单文件部署运行
 
@@ -134,10 +134,11 @@
 | 层 | 位置 | 职责 |
 |---|---|---|
 | 后端领域 | `internal/strategy/config.go` | `Config`（16 项）、`Default()`、`Presets()`（5 组）、`Fields()`、`Normalize()`、query/JSON 解析 |
+| 后端持久化 | `internal/strategy/store.go` | `data/strategy.json` 原子写入 + 内存生效配置；scheduler 每次冻结时实时读取，重启不丢 |
 | 前端领域 | `web/src/domain/strategy.ts` | 同构类型、默认值、预设、元信息、字段钳制规则 |
-| 前端状态 | `web/src/stores/strategy.ts` | 参数面板、预设切换、localStorage 持久化 |
-| 消费方 | `web/src/utils/recommend.ts`、`stats.VerifyWithConfig` | 只接收 `StrategyConfig` |
-| 界面 | `Dashboard.vue`「策略参数设置」、`Verify.vue` | 即时调参并透传 `config` query |
+| 前端状态 | `web/src/stores/strategy.ts` | 参数面板、预设切换、启动时以服务端 `active` 为准，改参即 `PUT` 同步并保留 localStorage 兜底 |
+| 消费方 | `web/src/utils/recommend.ts`、`stats.VerifyWithConfig`、`service.LedgerService` | 只接收 `StrategyConfig` |
+| 界面 | `Dashboard.vue`「策略参数设置」、`Verify.vue`、`Ledger.vue` | 即时调参，透传 `config` query 并影响前瞻台账自动冻结 |
 
 **16 项参数（4 组）**：
 
@@ -150,7 +151,7 @@
 
 **5 组预设**：`balanced`（理论均衡默认）、`tight`（窄形态约束）、`wide`（8 注宽覆盖）、`omit`（遗漏加权）、`pure_random`（纯随机对照）。
 
-**接口**：`GET /api/v1/strategy/config` 返回 `default / presets / fields`；`/api/v1/stats/verify` 支持 `config=<JSON>` 或扁平 query 覆盖，响应回显 `strategy_config`，缓存键纳入规范化配置指纹，不同策略不串缓存。
+**接口**：`GET /api/v1/strategy/config` 返回 `default / active / presets / fields`；`PUT /api/v1/strategy/config` 支持完整或部分字段局部更新并持久化（未传字段保持当前值），已冻结台账记录不可覆写；`/api/v1/stats/verify` 支持 `config=<JSON>` 或扁平 query 覆盖，响应回显 `strategy_config`，缓存键纳入规范化配置指纹，不同策略不串缓存。
 
 **理论依据与边界**：
 - **单注去偏**：典型组合域由精确分布推导——和值 `μ=k(min+max)/2`、`σ=√(k(N-k)(N+1)/12)`；跨度 `P(span=s)∝(N-s)C(s-1,k-2)` 取 P10–P90；奇偶/大小用超几何 ±1σ，规避生日号/连号/全奇全偶等人为扎堆。
@@ -274,7 +275,7 @@
 | `GET` | `/draws` | 开奖数据查询（分页/日期/彩种） |
 | `GET` | `/draws/recent` | 最近开奖（默认 5 期） |
 | `GET` | `/draws/export` | 导出开奖数据（`format=csv|xlsx`） |
-| `GET` | `/draws/check` | 数据完整性检查（缺期/重复） |
+| `GET` | `/draws/check` | 数据完整性检查（重复期号/期号断档/号码越界与重复/日期单调性，按固定球位规格校验） |
 | `POST` | `/draws/import` | 导入 CSV/Excel（multipart） |
 | `POST` | `/draws/fetch` | 从官方源抓取最近开奖 |
 | `GET` | `/draws/sources` | 可抓取数据源列表 |
@@ -289,7 +290,8 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/strategy/config` | 策略默认配置、预设、字段元信息 |
+| `GET` | `/strategy/config` | 策略默认配置、当前生效配置、预设、字段元信息 |
+| `PUT` | `/strategy/config` | 持久化活动策略配置（支持部分字段），实时生效于自动冻结 |
 | `GET` | `/stats/scope` | 当前统计区间口径（期数/起止/最新期号/有效起点） |
 | `GET` | `/stats/frequency` | 频率统计 |
 | `GET` | `/stats/omission` | 遗漏统计 |
@@ -307,6 +309,7 @@
 | `GET` | `/stats/backtest` | 选号策略历史回测 |
 | `GET` | `/stats/verify` | 前向留样核验（`rounds` / `start_date` / `config`）+ 稳健统计推断 |
 | `GET` | `/stats/cover-lab` | 旋转矩阵缩水覆盖对照实验（`rounds` / `start_date` / `pool_size` / `ticket_budget` / `keep_main` / `pool_mode`） |
+| `GET` | `/stats/param-lab` | 策略参数精确理论敏感性扫参（`samples` 个真实截止期，输出精确期级概率、结构增益、每元覆盖、参数极差与结构杠杆结论） |
 | `GET` | `/stats/simulate` | 蒙特卡洛模拟 |
 | `GET` | `/stats/compound-odds` | 小/大复式精确概率与成本 |
 | `GET` | `/stats/payout` | 官方奖级奖金表、固定/参考 ROI |
@@ -447,6 +450,8 @@ caipiao/
   - 多窗口 × 多重检验（5 彩种 × 50/100/200 期 = 15 项精确理论泊松二项检验）：`ssq` 50 期 `48.0%`、100 期 `43.0%` 理论 `32.9%`（p=0.0382 / 0.0450），200 期回落至 `36.0%`（p=0.3955）；BH-FDR 5% 下 **0/15 显著**，说明此前 100 期「显著优势」属小样本波动，全部彩种实测与精确理论一致。
   - 覆盖实验精确化：预算 42/80 注覆盖全部 16 个蓝球时三方案精确理论均为 100%（实测 100%，p=1.0000），修正了此前大注数回退独立近似造成的假显著（p=0.0000）；预算 14 注走固定种子 12000 次抽样近似并显式标记 `exact_approximate=true`，三方案实测与理论 p≈0.24。
 - **前瞻台账实测**：冻结 5 彩种当前 cutoff（指纹 `81230ef9`，每期 5 注），重复冻结幂等返回同一批记录，目标期未开奖时结算 0 期；单测覆盖冻结—同源性—幂等—结算—汇总—参数变更隔离全链路。
+- **参数敏感性精确扫参（v0.32）**：在最近 8 期真实截止期上以生产同源组号算法 × `ExactTheoryOf` 扫 9 类参数共 41 组配置。`ssq` 仅「副球位去重」有可证结构效应（期级 29.89% → 32.93%，+3.05pp；纯随机基线 27.60%，低 5.34pp），其余 15 项形态/加权参数极差均 < 0.02pp（只改变随机路径）；`pick_count` 提升覆盖但每元覆盖效率随注数递减，理论 ROI 恒定 44.77%（固定奖 24.32%）。`dlt / qlc / fc3d / pl3` 结论一致，位选型两彩种无任何结构杠杆。
+- **数据完整性审计与污染清理（v0.32）**：`/draws/check` 扩展号码合法性（越界/组内重复/数量不符/同池主副球重叠）与日期单调性校验；据此发现 `testdata/*_sample.csv` 的 20 条示例记录（7 位 `2026001..2026010`，等差数列特征）曾于初始化时混入 `dlt/pl3` 生产库，与官方 5 位期号同期重复且号码冲突。备份 `data/caipiao.db.bak-synthetic-cleanup` 后按 ID 精确删除这 20 条，5 彩种复核全部 `ok=true`（`ssq 1000 / dlt 2965 / fc3d 1000 / pl3 5000 / qlc 1000`，0 重复、0 断档、0 号码异常、0 日期异常）。
 
 ### 11.2 迭代沿革（已沉淀成果）
 
@@ -463,6 +468,7 @@ caipiao/
 | v0.29 | 可变策略收拢至 `internal/strategy` + `web/src/domain/strategy`，16 项参数 + 5 预设 + 前端调参面板，策略与固定业务彻底隔离 |
 | v0.30 | 大乐透奖级按开奖日期版本化（2019 九级 / 2026 七级）；留样新增 Wilson / McNemar / 区块 Bootstrap 稳健推断；旋转矩阵缩水覆盖三方案同预算对照实验与 `/stats/cover-lab` |
 | v0.31 | 结构感知精确理论基线（副球位枚举 + membership 单元分解 DP + 泊松二项精确检验）；确定性组号生成统一为 `GeneratePicksForCutoff`；前瞻留样审计台账（冻结/指纹/结算/自动推进 + `/ledger/*` + `/ledger` 页面） |
+| v0.32 | 策略配置后端持久化（`strategy.Store` + `GET/PUT /strategy/config`，自动冻结实时读取前端调参）；`/stats/param-lab` 精确理论参数敏感性实验室（证实仅副球位去重具备可证结构杠杆）；`/draws/check` 号码/日期完整性校验并清除 20 条示例数据污染 |
 
 ---
 

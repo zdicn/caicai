@@ -1,0 +1,102 @@
+# caipiao · 国内热门彩票概率统计工具
+
+Go + Vue 3 单文件彩票统计与概率分析工具。覆盖 5 个相互独立的彩种，本地 SQLite 持久化，无用户体系、无登录。
+
+> **科学立场**：彩票各期独立同分布，单注等概率。本工具只做历史统计描述、精确组合概率与覆盖/成本计算，**不预测开奖结果**，任何选号法都不能提升单注中奖概率或每元期望回报。
+
+## 支持彩种
+
+| 彩种 | 代码 | 规格（2 元/注） | 有效统计起点 |
+|---|---|---|---|
+| 双色球 | `ssq` | 红 6/33 + 蓝 1/16 | — |
+| 大乐透 | `dlt` | 前 5/35 + 后 2/12 | 2014-01-01 |
+| 福彩3D | `fc3d` | 百/十/个位各 0–9 | — |
+| 排列3 | `pl3` | 百/十/个位各 0–9 | — |
+| 七乐彩 | `qlc` | 号码 7/30 + 特别号 1/30 | — |
+
+## 快速开始
+
+### 单文件运行（推荐）
+
+`web/dist` 已提交到仓库并由 `embed.go` 内嵌，编译后只需一个可执行文件：
+
+```bash
+CGO_ENABLED=1 go build -o caipiao.exe .
+./caipiao.exe
+# 浏览器打开 http://localhost:8080
+```
+
+Windows 下需安装支持 CGO 的 GCC（如 TDM-GCC / MinGW-w64），因为 SQLite 驱动 `mattn/go-sqlite3` 依赖 C 编译。
+
+### 前端开发模式
+
+```bash
+cd web
+npm install
+npx vite --port 5173        # 代理 /api 到 localhost:8080
+npx tsc --noEmit            # 类型检查
+npx vite build              # 产物输出到 web/dist，供 go:embed 内嵌
+```
+
+### 配置
+
+环境变量优先于默认值：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `CAIPIAO_PORT` | `8080` | 监听端口 |
+| `CAIPIAO_DATA_DIR` | `<cwd>/data` | SQLite 与活动策略配置目录 |
+| `CAIPIAO_AUTO_UPDATE` | `true` | 每日自动抓取开关 |
+| `CAIPIAO_AUTO_UPDATE_TIME` | `21:00` | 每日抓取时刻 |
+
+运行时生成 `data/caipiao.db`（开奖/抓取日志/留样台账）与 `data/strategy.json`（当前生效策略），均不入库。
+
+## 主要功能
+
+**① 数据获取**
+- 官方源自动抓取（福彩 `cwl.gov.cn`、体彩 `sporttery.cn`）：启动补抓、每日定时、手动触发、历史回补，单飞锁 + 800ms 间隔 + 指数退避。
+- CSV / Excel 手动导入、导出；完整性校验（重复期号、断档、号码越界/重复、日期单调性）。
+- 增量持久化到 SQLite，唯一索引 `lottery_code + issue` 去重。
+
+**② 数据分析（15 个页面）**
+- 基础：频率、遗漏、冷热、走势、真实数据状态走线、形态、组合、时间聚合（当年/当月/当日）。
+- 检验：χ²、Z、滚动频率、lag1–5 自相关、共现置换、变点扫描、六项随机性体检 + BH-FDR、70/30 样本外预测力、蒙特卡洛。
+- 组号：理论均衡 5 注单式 + 小/大复式，16 项可调策略参数与 5 组预设（`GET/PUT /api/v1/strategy/config` 持久化，调参不影响固定业务模块）。
+- 精确理论：副球位枚举 + membership 单元分解 DP 求「至少一注中奖」精确概率、泊松二项双侧检验、Wilson 95% CI、McNemar 精确检验、区块 Bootstrap、成本与 ROI、大乐透奖级按日期版本化。
+- 实验与留痕：前向留样核验、旋转矩阵缩水覆盖三方案对照、参数敏感性实验室（`/stats/param-lab`）、开奖前冻结且不可覆写的前瞻台账（`/ledger`）。
+
+**已验证的核心结论**：16 项策略参数中真正有可证结构效应的只有「副球位去重」（负相关提高期级覆盖）；缩水覆盖无额外增益；所有组号方案的每元期望回报恒定。
+
+## 目录结构
+
+```
+├── ARCHITECTURE.md       # 完整架构、口径与验证记录
+├── main.go / embed.go    # 入口 / 内嵌前端
+├── internal/
+│   ├── lottery/          # 固定业务：球位规格、官方奖级、赔率（单一事实来源）
+│   ├── strategy/         # 可变策略：16 参数、5 预设、持久化 Store
+│   ├── stats/            # 纯函数统计引擎（audit/verify/exact/evaluate/cover/param_lab…）
+│   ├── fetcher/ importer/# 官方源适配、CSV/Excel 解析
+│   ├── service/ handler/ router/ model/ repository/ cache/ config/
+├── web/                  # Vue 3 + TS + Element Plus + ECharts，dist 随仓库提交
+├── scripts/              # 可复现实验脚本
+├── testdata/             # 测试用 CSV 样本
+└── data/                 # 运行时生成，已 gitignore
+```
+
+## 接口与验证
+
+全部 API 位于 `/api/v1`，统一响应 `{ "code": 0, "message": "ok", "data": { ... } }`；完整清单见 `ARCHITECTURE.md` §7。常用端点：`/lotteries`、`/draws/recent`、`/draws/auto/update`、`/draws/check`、`/strategy/config`、`/stats/scope`、`/stats/verify`、`/stats/cover-lab`、`/stats/param-lab`、`/ledger/summary`。
+
+```bash
+CGO_ENABLED=1 go test -race ./...
+go vet ./...
+(cd web && npx tsc --noEmit && npx vite build)
+CGO_ENABLED=1 go build -o caipiao.exe .
+```
+
+## 风险提示
+
+- 自动抓取依赖官方公开接口，已限速但仍需关注来源协议与频率限制。
+- 所有输出仅为历史统计与精确概率，不构成投注建议；浮动奖 ROI 依赖显式标注的参考奖金假设。
+- 单机单进程设计；多实例部署需更换数据库并处理抓取锁。

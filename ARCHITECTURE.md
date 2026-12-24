@@ -188,7 +188,7 @@
 - **历史回补**（`POST /draws/auto/backfill`）：福彩单请求 1000 期，体彩 pageSize=100 翻页取满（上限 `auto_max_backfill=5000`）。
 - **增量更新**：每次取最近 30 期（`auto_update_limit`），已存在期号自动跳过。
 
-**当前库存**（`/api/v1/stats/scope` 实测）：`ssq` 1000 / `dlt` 2975（有效区间 1961）/ `fc3d` 1000 / `pl3` 5010 / `qlc` 1000。
+**当前库存**（`/api/v1/stats/scope` 实测）：`ssq` 1000 / `dlt` 2965 / `fc3d` 1000 / `pl3` 5000 / `qlc` 1000。
 
 ### 5.3 数据管理
 
@@ -381,6 +381,7 @@
 
 ```
 caipiao/
+├── README.md                # 项目速览与快速开始
 ├── ARCHITECTURE.md          # 本文档
 ├── embed.go                 # go:embed all:web/dist
 ├── main.go                  # 入口：初始化 DB/调度/路由
@@ -407,7 +408,7 @@ caipiao/
 │   │   ├── stores/          # lottery / statsCache / statsWindow / strategy
 │   │   ├── styles/          # tokens.css
 │   │   ├── utils/           # recommend.ts / chartPalette.ts
-│   │   ├── views/           # 14 个页面
+│   │   ├── views/           # 15 个页面
 │   │   └── router/
 │   ├── public/fonts/        # 本地字库
 │   └── dist/                # 构建产物（go:embed 内嵌）

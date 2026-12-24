@@ -436,6 +436,52 @@ func (h *StatsHandler) CoverLab(c *gin.Context) {
 	ok(c, res)
 }
 
+// CoverExact GET /api/v1/stats/cover-exact 缩水票组的精确奖级分布与 ROI
+func (h *StatsHandler) CoverExact(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	req := stats.CoverLabRequest{
+		LotteryCode:  code,
+		Rounds:       atoiDefault(c.Query("rounds"), 100),
+		PoolSize:     atoiDefault(c.Query("pool_size"), 0),
+		TicketBudget: atoiDefault(c.Query("ticket_budget"), 14),
+		KeepMain:     atoiDefault(c.Query("keep_main"), 0),
+		PoolMode:     c.DefaultQuery("pool_mode", "balanced"),
+	}
+	res, err := h.svc.CoverExact(code, req)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// ChaseLab GET /api/v1/stats/chase-lab 追号回本审计
+func (h *StatsHandler) ChaseLab(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	tickets := atoiDefault(c.Query("tickets_per_step"), 1)
+	mult := 2.0
+	if v := c.Query("multiplier"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			mult = f
+		}
+	}
+	steps := atoiDefault(c.Query("steps"), 6)
+	res, err := h.svc.ChaseLab(code, tickets, mult, steps)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
 // ParamLab GET /api/v1/stats/param-lab 策略参数精确理论敏感性实验
 func (h *StatsHandler) ParamLab(c *gin.Context) {
 	code := strings.TrimSpace(c.Query("lottery_code"))

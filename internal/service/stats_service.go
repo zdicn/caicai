@@ -541,6 +541,58 @@ func (s *StatsService) CoverLab(req stats.CoverLabRequest) (*stats.CoverLabResul
 	return res, nil
 }
 
+// CoverExact GET /api/v1/stats/cover-exact 缩水票组的精确奖级分布与 ROI
+func (s *StatsService) CoverExact(code string, req stats.CoverLabRequest) (*stats.CoverExactResult, error) {
+	key := cache.MakeKey(code, "cover-exact", map[string]string{
+		"rounds": fmt.Sprintf("%d", req.Rounds), "start": req.FromDate,
+		"pool": fmt.Sprintf("%d", req.PoolSize), "budget": fmt.Sprintf("%d", req.TicketBudget),
+		"keep": fmt.Sprintf("%d", req.KeepMain), "mode": req.PoolMode,
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.CoverExactResult), nil
+	}
+	draws, cfg, err := s.load(stats.StatsRequest{LotteryCode: code})
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.CoverExactFromDraws(code, draws, cfg.Balls, req)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Set(key, res)
+	return res, nil
+}
+
+// ChaseLab GET /api/v1/stats/chase-lab 追号回本审计
+func (s *StatsService) ChaseLab(code string, ticketsPerStep int, multiplier float64, steps int) (*stats.ChaseLabResult, error) {
+	if ticketsPerStep < 1 {
+		ticketsPerStep = 1
+	}
+	if multiplier < 1 {
+		multiplier = 2
+	}
+	if steps < 1 {
+		steps = 6
+	}
+	key := cache.MakeKey(code, "chase-lab", map[string]string{
+		"tickets": fmt.Sprintf("%d", ticketsPerStep), "mult": fmt.Sprintf("%.2f", multiplier), "steps": fmt.Sprintf("%d", steps),
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.ChaseLabResult), nil
+	}
+	draws, cfg, err := s.load(stats.StatsRequest{LotteryCode: code})
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.ChaseLab(draws, cfg.Balls, stats.StatsRequest{LotteryCode: code}, ticketsPerStep, multiplier, steps)
+	if err != nil {
+		return nil, err
+	}
+	res.LotteryName = cfg.Name
+	s.cache.Set(key, res)
+	return res, nil
+}
+
 // ParamLab 策略参数精确理论敏感性实验：取最近 samples 期真实期号作为截止点，
 // 用生产同源算法与精确组合理论评估各参数对期级覆盖的影响。
 func (s *StatsService) ParamLab(code string, cfg strategy.Config, samples int) (*stats.ParamLabResult, error) {

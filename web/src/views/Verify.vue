@@ -262,6 +262,48 @@
           </el-table-column>
         </el-table>
         <div class="verify-rule verify-rule--note">{{ cover.conclusion }}</div>
+
+        <div v-if="coverExact" class="cover-exact">
+          <div class="cover-exact__title">
+            精确奖级分布与 ROI（候选池全前提，{{ coverExact.tickets }} 注，C({{ coverExact.pool_size }},{{ coverExact.k }})={{ coverExact.draw_subsets }} 种子集）
+          </div>
+          <div class="cover-exact__grid">
+            <div class="inference-cell">
+              <div class="inference-cell__label">前提成立期级中奖率</div>
+              <div class="inference-cell__value">{{ (coverExact.exact_round_win_prob * 100).toFixed(2) }}%</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">条件期望奖金</div>
+              <div class="inference-cell__value">¥{{ coverExact.expected_win_payout.toFixed(1) }}</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">条件 ROI（参考）</div>
+              <div class="inference-cell__value" :class="{ neg: coverExact.exact_roi < 1 }">{{ (coverExact.exact_roi * 100).toFixed(1) }}%</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">固定奖 ROI</div>
+              <div class="inference-cell__value">{{ (coverExact.exact_fixed_roi * 100).toFixed(1) }}%</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">保底覆盖 / 下界</div>
+              <div class="inference-cell__value">{{ (coverExact.coverage * 100).toFixed(1) }}% / {{ coverExact.min_tickets_lower }} 注</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">前提概率 C(m,k)/C(N,k)</div>
+              <div class="inference-cell__value">{{ (coverExact.premise_prob * 100).toFixed(4) }}%</div>
+            </div>
+          </div>
+          <el-table :data="coverExact.exact_rank_probs" size="small" style="margin-top: 10px">
+            <el-table-column prop="name" label="奖级" min-width="110" />
+            <el-table-column label="至少中 1 注概率" width="140" align="right">
+              <template #default="{ row }">{{ (row.prob_given_premise * 100).toFixed(4) }}%</template>
+            </el-table-column>
+            <el-table-column label="单注奖金（元）" width="120" align="right">
+              <template #default="{ row }">¥{{ row.payout.toLocaleString() }}{{ row.floating ? '（参考）' : '' }}</template>
+            </el-table-column>
+          </el-table>
+          <div class="verify-rule verify-rule--note">{{ coverExact.note }}</div>
+        </div>
       </template>
     </el-card>
 
@@ -394,6 +436,7 @@ import {
   type VerifyResult,
   type CompoundOddsResult,
   type CoverLabResult,
+  type CoverExactResult,
   type InferenceResult,
   type ParamLabResult,
 } from '@/api'
@@ -423,6 +466,7 @@ const result = ref<VerifyResult | null>(null)
 const odds = ref<CompoundOddsResult | null>(null)
 const loading = ref(false)
 const cover = ref<CoverLabResult | null>(null)
+const coverExact = ref<CoverExactResult | null>(null)
 const coverLoading = ref(false)
 const coverPool = ref(10)
 const coverBudget = ref(42)
@@ -531,15 +575,21 @@ function resetCoverDefaults() {
 async function loadCover() {
   if (!code.value || isPositional.value) return
   coverLoading.value = true
+  const params = {
+    lottery_code: code.value,
+    rounds: coverRounds.value,
+    pool_size: coverPool.value,
+    ticket_budget: coverBudget.value,
+    keep_main: coverKeep.value,
+    pool_mode: coverPoolMode.value,
+  }
   try {
-    cover.value = await api.coverLab({
-      lottery_code: code.value,
-      rounds: coverRounds.value,
-      pool_size: coverPool.value,
-      ticket_budget: coverBudget.value,
-      keep_main: coverKeep.value,
-      pool_mode: coverPoolMode.value,
-    })
+    cover.value = await api.coverLab(params)
+    try {
+      coverExact.value = await api.coverExact(params)
+    } catch {
+      coverExact.value = null
+    }
   } finally {
     coverLoading.value = false
   }
@@ -637,6 +687,10 @@ onBeforeUnmount(() => {
 .cover-guarantee { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--fs-xs); color: var(--color-muted); }
 .cover-guarantee b { font-family: var(--font-mono); color: var(--color-text); }
 .param-sensitive { margin-top: 12px; font-size: var(--fs-xs); color: var(--color-muted); }
+.cover-exact { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--color-border); }
+.cover-exact__title { font-size: var(--fs-sm); font-weight: 600; margin-bottom: 10px; color: var(--color-text); }
+.cover-exact__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cover-exact .neg { color: var(--color-danger); }
 .delta-up { color: var(--color-danger); font-family: var(--font-mono); font-weight: 600; }
 .delta-down { color: var(--color-good); font-family: var(--font-mono); font-weight: 600; }
 :deep(.ball-num + .ball-num) { margin-left: 0; }

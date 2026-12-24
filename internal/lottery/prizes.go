@@ -151,6 +151,17 @@ func JudgeOn(code, date string, m, e int) (string, int, string, bool) {
 	return "未中奖", 0, key, approx
 }
 
+// LevelsOn 按开奖日期适用版本返回奖级表副本（含命中条件 Matches），供统计层按
+// 「实际命中数」(主球命中 mh, 副球命中 eh) 做精确奖级聚合；与 JudgeOn 的入参语义不同，
+// 后者传入的是开奖号数而不是命中数。
+func LevelsOn(code, date string) ([]PrizeLevel, bool) {
+	if _, ok := prizeRuleTable[code]; !ok {
+		return nil, false
+	}
+	v, _, _ := versionOn(code, date)
+	return append([]PrizeLevel(nil), v.Levels...), true
+}
+
 // PayoutOn 按开奖日期适用版本返回指定奖级的单注奖金及是否浮动奖。
 func PayoutOn(code, date string, rank int) (float64, bool) {
 	if rank <= 0 {

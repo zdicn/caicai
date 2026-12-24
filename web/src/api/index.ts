@@ -687,6 +687,71 @@ export interface DantuoLabResult {
   note: string
 }
 
+export interface CoverRankProb {
+  rank: number
+  name: string
+  floating: boolean
+  prob_given_premise: number
+  payout: number
+}
+
+export interface CoverExactResult {
+  lottery_code: string
+  pool_size: number
+  k: number
+  keep: number
+  tickets: number
+  guaranteed: boolean
+  min_tickets_lower: number
+  coverage: number
+  draw_subsets: number
+  exact_round_win_prob: number
+  exact_rank_probs: CoverRankProb[]
+  exact_expected_tickets: number
+  expected_win_payout: number
+  exact_roi: number
+  exact_fixed_roi: number
+  independent_roi: number
+  roi_gap_pp: number
+  premise_prob: number
+  note: string
+}
+
+export interface ChaseStep {
+  step: number
+  multiplier: number
+  stake: number
+  cumulative_cost: number
+  reach_prob: number
+  hit_prob: number
+  stop_prob: number
+  breakeven_rank: number
+  breakeven_name: string
+  breakeven_amount: number
+  recovery_prob: number
+}
+
+export interface ChaseLabResult {
+  lottery_code: string
+  lottery_name: string
+  mode: string
+  stake_per_step: number
+  multiplier: number
+  steps: number
+  single_ticket_hit: number
+  total_cost: number
+  ruin_prob: number
+  one_hit_recover_prob: number
+  expected_cost: number
+  expected_payout: number
+  expected_net: number
+  kelly: number
+  step_table: ChaseStep[]
+  kill_steps: { step: number; prob: number }[]
+  conclusion: string
+  note: string
+}
+
 export interface BettingLabResult {
   lottery_code: string
   lottery_name: string
@@ -765,6 +830,8 @@ export const api = {
   payout: (code: string) => http.get<never, PayoutResult>('/stats/payout', { params: { lottery_code: code } }),
   paramLab: (code: string, samples = 8) => http.get<never, ParamLabResult>('/stats/param-lab', { params: { lottery_code: code, samples } }),
   communityLab: (params: any) => http.get<never, CommunityLabResult>('/stats/community-lab', { params, timeout: 120000 }),
+  coverExact: (params: any) => http.get<never, CoverExactResult>('/stats/cover-exact', { params, timeout: 120000 }),
+  chaseLab: (params: any) => http.get<never, ChaseLabResult>('/stats/chase-lab', { params, timeout: 120000 }),
   dantuoLab: (params: any) => http.get<never, DantuoLabResult>('/stats/dantuo-lab', { params, timeout: 120000 }),
   bettingLab: (params: any) => http.get<never, BettingLabResult>('/stats/betting-lab', { params, timeout: 120000 }),
   strategyConfig: () => http.get<never, { active: StrategyConfig }>('/strategy/config'),

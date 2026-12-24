@@ -194,12 +194,62 @@
         </el-col>
       </el-row>
     </el-card>
+
+    <!-- ④ 追号回本审计 -->
+    <el-card v-loading="loading.chase" style="margin-bottom: 16px">
+      <template #header>
+        <div class="card-header">
+          <span>追号回本审计 · 只追 N 级，回本要中多大的奖</span>
+          <div class="toolbar">
+            <span class="tool-label">每步注数</span>
+            <el-input-number v-model="chTickets" :min="1" :max="20" size="small" controls-position="right" />
+            <span class="tool-label">倍增</span>
+            <el-input-number v-model="chMult" :min="1" :max="4" :step="0.5" size="small" controls-position="right" />
+            <span class="tool-label">级数</span>
+            <el-input-number v-model="chSteps" :min="1" :max="12" size="small" controls-position="right" />
+            <el-button size="small" type="primary" plain @click="loadChase">审计回本</el-button>
+          </div>
+        </div>
+      </template>
+
+      <el-alert v-if="chase" :title="chase.conclusion" type="warning" :closable="false" show-icon />
+      <template v-if="chase">
+        <div class="hint">
+          <b>怎么读</b>：追号 = 前期不中就加注，直到中奖或资金耗尽。每步的「回本等级」是能把前面累计投入全覆盖的最差奖级，
+          rank 越小越难中（一等奖最前）。「到达概率」= 前面各级均未中奖的概率，「回收概率」= 该步中奖且奖金能回本的概率。
+          <b>凯利 f*={{ chase.kelly.toFixed(1) }}</b>：负期望下数学上不该下注；追号只是把风险从「小奖少」换成「断崖面大」。
+        </div>
+        <el-table :data="chase.step_table" size="small" max-height="360" style="margin-top: 12px">
+          <el-table-column prop="step" label="阶" width="52" align="center" />
+          <el-table-column label="倍数" width="64" align="right"><template #default="{ row }"><span class="mono">×{{ row.multiplier.toFixed(1) }}</span></template></el-table-column>
+          <el-table-column label="本阶投入" width="92" align="right"><template #default="{ row }"><span class="mono">¥{{ row.stake }}</span></template></el-table-column>
+          <el-table-column label="累计投入" width="100" align="right"><template #default="{ row }"><span class="mono">¥{{ row.cumulative_cost }}</span></template></el-table-column>
+          <el-table-column label="到达概率" width="96" align="right"><template #default="{ row }"><span class="mono">{{ (row.reach_prob * 100).toFixed(2) }}%</span></template></el-table-column>
+          <el-table-column label="本阶中奖率" width="100" align="right"><template #default="{ row }"><span class="mono">{{ (row.hit_prob * 100).toFixed(2) }}%</span></template></el-table-column>
+          <el-table-column label="回本所需奖级" min-width="150">
+            <template #default="{ row }">
+              <span class="mono">{{ row.breakeven_rank }} 等 {{ row.breakeven_name }}</span>
+              <span class="neg"> ¥{{ row.breakeven_amount.toLocaleString() }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="回收概率" width="100" align="right">
+            <template #default="{ row }"><b class="mono">{{ (row.recovery_prob * 100).toFixed(3) }}%</b></template>
+          </el-table-column>
+        </el-table>
+        <div class="risk-grid" style="margin-top: 12px">
+          <div class="stat-box"><div class="stat-label">追满总投入</div><div class="stat-value mono">¥{{ chase.total_cost }}</div></div>
+          <div class="stat-box"><div class="stat-label">资金触顶概率</div><div class="stat-value mono neg">{{ (chase.ruin_prob * 100).toFixed(2) }}%</div></div>
+          <div class="stat-box"><div class="stat-label">每轮期望净额</div><div class="stat-value mono neg">¥{{ chase.expected_net.toFixed(2) }}</div></div>
+          <div class="stat-box"><div class="stat-label">凯利 f*</div><div class="stat-value mono">{{ chase.kelly.toFixed(1) }}</div></div>
+        </div>
+      </template>
+    </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { api, type BettingLabResult, type CommunityLabResult, type DantuoLabResult, type DantuoStructure } from '@/api'
+import { api, type BettingLabResult, type ChaseLabResult, type CommunityLabResult, type DantuoLabResult, type DantuoStructure } from '@/api'
 import { useLotteryStore } from '@/stores/lottery'
 import { useStrategyStore } from '@/stores/strategy'
 import PageHeader from '@/components/PageHeader.vue'
@@ -216,11 +266,15 @@ const dtMaxTickets = ref(840)
 const btBase = ref(1)
 const btMult = ref(2)
 const btSteps = ref(6)
+const chTickets = ref(1)
+const chMult = ref(2)
+const chSteps = ref(6)
 
 const community = ref<CommunityLabResult | null>(null)
 const dantuo = ref<DantuoLabResult | null>(null)
 const betting = ref<BettingLabResult | null>(null)
-const loading = reactive({ community: false, dantuo: false, betting: false })
+const chase = ref<ChaseLabResult | null>(null)
+const loading = reactive({ community: false, dantuo: false, betting: false, chase: false })
 
 const goalLabels: Record<string, string> = {
   win: '同预算最高中奖率',
@@ -269,10 +323,22 @@ async function loadBetting() {
     loading.betting = false
   }
 }
+async function loadChase() {
+  loading.chase = true
+  try {
+    chase.value = await api.chaseLab({
+      lottery_code: code.value, tickets_per_step: chTickets.value,
+      multiplier: chMult.value, steps: chSteps.value,
+    })
+  } finally {
+    loading.chase = false
+  }
+}
 function loadAll() {
   loadCommunity()
   loadDantuo()
   loadBetting()
+  loadChase()
 }
 
 onMounted(() => {

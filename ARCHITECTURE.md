@@ -2,7 +2,7 @@
 
 - **项目代号**：caipiao
 - **技术栈**：Go（后端）+ Vue 3 / TypeScript（前端）
-- **文档版本**：v0.33（社区策略对撞机 + 胆拖精确优化器 + 倍投与分奖稀释审计）
+- **文档版本**：v0.34（缩水覆盖精确奖级分布 + 追号回本审计）
 - **日期**：2026-12-24
 - **状态**：已实现，单文件部署运行
 
@@ -333,6 +333,8 @@
 | `GET` | `/stats/backtest` | 选号策略历史回测 |
 | `GET` | `/stats/verify` | 前向留样核验（`rounds` / `start_date` / `config`）+ 稳健统计推断 |
 | `GET` | `/stats/cover-lab` | 旋转矩阵缩水覆盖对照实验（`rounds` / `start_date` / `pool_size` / `ticket_budget` / `keep_main` / `pool_mode`） |
+| `GET` | `/stats/cover-exact` | 缩水票组的精确奖级分布与 ROI（枚举全部 C(m,k) 开奖子集，条件期级中奖率 / 逐级奖级概率 / 固定与参考 ROI / 与全池 ROI 恒等验证） |
+| `GET` | `/stats/chase-lab` | 追号回本审计（`tickets_per_step` / `multiplier` / `steps`，逐阶累计投入、到达概率、回本所需奖级、回收概率、触顶概率、凯利） |
 | `GET` | `/stats/param-lab` | 策略参数精确理论敏感性扫参（`samples` 个真实截止期，输出精确期级概率、结构增益、每元覆盖、参数极差与结构杠杆结论） |
 | `GET` | `/stats/community-lab` | 社区策略对撞实验（`rounds` / `pick_count` / `from`，12 类信号 + 精确理论 + BH-FDR + 前视偏差演示） |
 | `GET` | `/stats/dantuo-lab` | 胆拖结构精确优化器（`budget` / `max_tickets` / `front_pool` / `back_pool`，四目标最优 + 后区设胆代价 + 换胆恒等验证） |
@@ -484,6 +486,8 @@ caipiao/
 - **社区策略对撞实测（v0.33）**：调研 GitHub 社区 `tintosm911/DLT-SSQ`、`UlionTse/lotterycn`、`ZDMmin/lottery-select-lab`、`wuyunjiegithub/lottery-playground`、`IOI-LottoLab` 与 Lotterycodex 等方法论，提炼 12 类常见信号统一到严格前向留样。5 彩种 40–60 期检验，BH-FDR 5% 下 **0/46 项显著**；副球位去重增益 `ssq +4.38pp / dlt +2.46pp / qlc +0.55pp / 位选型 0`；前视偏差演示可将诚实口径 43.3% 人为抬至 100%。
 - **胆拖精确分类算法交叉验证（v0.33）**：`dantuoExactWinProb` 与展开票组 `ExactTheoryOf` 在 `ssq/dlt` 多组结构上逐位一致（精确口径误差 <1e-5，DP 退化 MC 时误差在抽样噪声内）。`ssq` 预算 ¥1680 枚举 413 种结构，最高 36.64%（前 2 胆+9 拖 / 后 0 胆+5 拖，630 注），后区设 1 胆代价 −20.00pp；`dlt` 491 种结构最高 47.43%，参考 ROI 48.75% / 固定 27.75%；所有结构 ROI 恒定、凯利 `f*=0`、换胆码恒等验证通过。
 - **倍投与分奖稀释实测（v0.33）**：`ssq` 1 注 ×2 倍 ×6 步单轮最大投入 ¥126、连败触顶 0%（16 注覆盖全 16 蓝）、每轮精确期望净额 ¥−17.03（仅固定奖 ¥−23.34）；生日号全 ≤31 组合占比 66.5%，简化碰撞倍数 ×1.50。
+- **缩水覆盖精确奖级分布与 ROI（v0.34）**：`CoverExact` 枚举候选池全部 C(m,k) 开奖子集，按官方日期版本化奖级表（`lottery.LevelsOn`）聚合票组逐级中奖概率与精确期望奖金。`ssq` 10 码池 42 注（中 6 保 5，覆盖 87.3%）：前提成立条件期级中奖率 100%、条件参考 ROI 1105.1%（仅固定奖 26.2%）、前提概率 0.019%；整体 ROI 由期望线性性精确等于官方参考 44.77%（偏差 −0.001pp）。七乐彩 `qlc` 与「位选型拒绝」均按同源口径。**关键结论**：条件 ROI 不是可赚的钱——它只描述「前提已发生时」的奖金密度，前提概率极低；整体 ROI 恒等于单注参考回报率，与票组结构无关。
+- **追号回本审计（v0.34）**：`ChaseLab` 逐阶累计投入、到达概率、回本所需最差奖级（按奖金金额序而非 rank 序，修正了 `amount[r] >= cum` 判定的排序 Bug）、回收概率与触顶概率。`ssq` 1 注×2 倍×6 级：总投入 ¥126、触顶概率 1.26%、第 6 级回本需四等奖（¥200）、回收概率 0.0444%、每轮期望净额 ¥−22.53、凯利 f*=0。追号不改变负期望，只把风险从「小奖少」换成「断崖面大」。
 
 ### 11.2 迭代沿革（已沉淀成果）
 
@@ -502,6 +506,7 @@ caipiao/
 | v0.31 | 结构感知精确理论基线（副球位枚举 + membership 单元分解 DP + 泊松二项精确检验）；确定性组号生成统一为 `GeneratePicksForCutoff`；前瞻留样审计台账（冻结/指纹/结算/自动推进 + `/ledger/*` + `/ledger` 页面） |
 | v0.32 | 策略配置后端持久化（`strategy.Store` + `GET/PUT /strategy/config`，自动冻结实时读取前端调参）；`/stats/param-lab` 精确理论参数敏感性实验室（证实仅副球位去重具备可证结构杠杆）；`/draws/check` 号码/日期完整性校验并清除 20 条示例数据污染 |
 | v0.33 | 社区策略方法论调研与对撞机（12 类信号 + 精确理论 + BH-FDR + 前视偏差演示，`/stats/community-lab`）；胆拖结构精确分类算法与预算优化器（`/stats/dantuo-lab`）；倍投资金曲线与生日号分奖稀释审计（`/stats/betting-lab`）；新增第 16 页「社区策略实验室」 |
+| v0.34 | 缩水覆盖精确奖级分布与 ROI（`/stats/cover-exact` + `CoverExact`，枚举 C(m,k) 开奖子集 + 精确扣款和奖级聚合）；追号回本审计（`/stats/chase-lab` + `ChaseLab`，按奖金金额序判定回本等级）；`lottery.LevelsOn` 导出版本化奖级表；Verify 覆盖卡新增精确奖级子卡、Community 页新增追号卡 |
 
 ---
 

@@ -155,6 +155,64 @@
       <div class="verify-rule verify-rule--note">
         同一批 {{ result?.rounds ?? rounds }} 期真实开奖、同一套「仅用历史期号确定性抽样」的号池口径；小/大复式按精确组合枚举逐注核验。奖金逐期按开奖日期适用的官方奖级版本结算（大乐透 2019 规则 9 级 / 2026 规则 7 级），固定奖为精确值，浮动奖按参考单注奖金估算（见「核验口径」），回报率＝实测奖金 ÷ 累计投入。实测与理论的偏差仅反映样本波动，不能据此推断下期走势。
       </div>
+
+      <!-- 复式精确解码器 -->
+      <div v-if="!isPositional" class="compound-decode">
+        <div class="compound-decode__toolbar">
+          <span class="compound-decode__title">复式精确解码 · 给定选号数看精确奖级分布</span>
+          <el-input-number v-for="(b, i) in (lotteryStore.current?.balls || [])" :key="i" v-model="decodePools[i]"
+            :min="b.count" :max="b.max - b.min + 1" size="small" controls-position="right" style="width: 100px" />
+          <el-button size="small" type="primary" @click="loadCompoundDecode">解码</el-button>
+        </div>
+        <template v-if="compoundDecode">
+          <div class="inference-grid" style="margin-top: 10px">
+            <div class="inference-cell">
+              <div class="inference-cell__label">复式注数 / 成本</div>
+              <div class="inference-cell__value">{{ compoundDecode.combos }} 注 / ¥{{ compoundDecode.cost }}</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">本期任意奖概率</div>
+              <div class="inference-cell__value">{{ (compoundDecode.any_prize_prob * 100).toFixed(2) }}%</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">头奖概率（1 / 倒数）</div>
+              <div class="inference-cell__value">1 / {{ compoundDecode.jackpot_odds.toLocaleString() }}</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">期望奖金</div>
+              <div class="inference-cell__value">¥{{ compoundDecode.expected_pay.toFixed(1) }}</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">参考回报率</div>
+              <div class="inference-cell__value" :class="{ neg: compoundDecode.roi < 1 }">{{ (compoundDecode.roi * 100).toFixed(1) }}%</div>
+            </div>
+            <div class="inference-cell">
+              <div class="inference-cell__label">固定奖回报率</div>
+              <div class="inference-cell__value">{{ (compoundDecode.fixed_roi * 100).toFixed(1) }}%</div>
+            </div>
+          </div>
+          <el-table :data="compoundDecode.rank_probs" size="small" style="margin-top: 10px">
+            <el-table-column prop="name" label="奖级" min-width="110" />
+            <el-table-column label="至少中 1 注概率" width="140" align="right">
+              <template #default="{ row }">{{ (row.prob * 100).toFixed(4) }}%</template>
+            </el-table-column>
+            <el-table-column label="单注奖金（元）" width="130" align="right">
+              <template #default="{ row }">¥{{ row.payout.toLocaleString() }}{{ row.floating ? '（参考）' : '' }}</template>
+            </el-table-column>
+            <el-table-column label="期望贡献（元）" width="120" align="right">
+              <template #default="{ row }">¥{{ row.contribution.toFixed(2) }}</template>
+            </el-table-column>
+          </el-table>
+          <el-table v-if="compoundDecode.split_plans.length" :data="compoundDecode.split_plans" size="small" style="margin-top: 8px">
+            <el-table-column prop="name" label="方案" min-width="220" />
+            <el-table-column label="注数" width="80" align="right"><template #default="{ row }">{{ row.tickets }}</template></el-table-column>
+            <el-table-column label="期级中奖率" width="110" align="right"><template #default="{ row }">{{ (row.any_prize_prob * 100).toFixed(2) }}%</template></el-table-column>
+            <el-table-column label="期望奖金" width="100" align="right"><template #default="{ row }">¥{{ row.expected_pay.toFixed(1) }}</template></el-table-column>
+            <el-table-column label="参考回报率" width="110" align="right"><template #default="{ row }">{{ (row.roi * 100).toFixed(1) }}%</template></el-table-column>
+          </el-table>
+          <div class="verify-rule verify-rule--note">{{ compoundDecode.note }} 回本门槛：{{ compoundDecode.breakeven_text }}</div>
+        </template>
+      </div>
     </el-card>
 
     <el-card style="margin-bottom: 16px">
@@ -437,6 +495,7 @@ import {
   type CompoundOddsResult,
   type CoverLabResult,
   type CoverExactResult,
+  type CompoundDecodeResult,
   type InferenceResult,
   type ParamLabResult,
 } from '@/api'
@@ -467,6 +526,8 @@ const odds = ref<CompoundOddsResult | null>(null)
 const loading = ref(false)
 const cover = ref<CoverLabResult | null>(null)
 const coverExact = ref<CoverExactResult | null>(null)
+const compoundDecode = ref<CompoundDecodeResult | null>(null)
+const decodePools = ref<number[]>([])
 const coverLoading = ref(false)
 const coverPool = ref(10)
 const coverBudget = ref(42)
@@ -638,17 +699,32 @@ function renderChart() {
   }, true)
 }
 
+function resetDecodePools() {
+  const balls = lotteryStore.current?.balls || []
+  decodePools.value = balls.map((b) => Math.min(b.max - b.min + 1, b.count + 1))
+}
+async function loadCompoundDecode() {
+  if (!code.value || isPositional.value) return
+  try {
+    compoundDecode.value = await api.compoundExact({ lottery_code: code.value, pool_sizes: decodePools.value.join(',') })
+  } catch {
+    compoundDecode.value = null
+  }
+}
+
 function onResize() { chart?.resize() }
 onMounted(async () => {
   await lotteryStore.load()
   resetCoverDefaults()
+  resetDecodePools()
   load()
   loadCover()
   loadParamLab()
+  loadCompoundDecode()
   window.addEventListener('resize', onResize)
 })
 watch([code, () => windowStore.window, () => strategyStore.configJSON], () => load())
-watch(code, () => { resetCoverDefaults(); loadCover(); loadParamLab() })
+watch(code, () => { resetCoverDefaults(); resetDecodePools(); loadCover(); loadParamLab(); loadCompoundDecode() })
 watch(() => strategyStore.configJSON, () => loadParamLab())
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
@@ -691,6 +767,10 @@ onBeforeUnmount(() => {
 .cover-exact__title { font-size: var(--fs-sm); font-weight: 600; margin-bottom: 10px; color: var(--color-text); }
 .cover-exact__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .cover-exact .neg { color: var(--color-danger); }
+.compound-decode { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--color-border); }
+.compound-decode__title { font-size: var(--fs-sm); font-weight: 600; margin-right: 6px; }
+.compound-decode__toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.compound-decode .neg { color: var(--color-danger); }
 .delta-up { color: var(--color-danger); font-family: var(--font-mono); font-weight: 600; }
 .delta-down { color: var(--color-good); font-family: var(--font-mono); font-weight: 600; }
 :deep(.ball-num + .ball-num) { margin-left: 0; }

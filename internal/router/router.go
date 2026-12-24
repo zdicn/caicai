@@ -50,6 +50,7 @@ func Setup(r *gin.Engine, drawH *handler.DrawHandler, statsH *handler.StatsHandl
 		api.GET("/stats/scope", statsH.Scope)
 		api.GET("/stats/cover-lab", statsH.CoverLab)
 		api.GET("/stats/cover-exact", statsH.CoverExact)
+		api.GET("/stats/compound-exact", statsH.CompoundExact)
 		api.GET("/stats/chase-lab", statsH.ChaseLab)
 		api.GET("/stats/param-lab", statsH.ParamLab)
 		api.GET("/stats/community-lab", statsH.CommunityLab)

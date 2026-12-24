@@ -730,5 +730,41 @@ func (s *StatsService) BettingLab(req stats.StatsRequest, baseTickets, multiplie
 	return res, nil
 }
 
+// CompoundExact GET /api/v1/stats/compound-exact 复式精确解码
+func (s *StatsService) CompoundExact(code string, poolSizes []int) (*stats.CompoundDecodeResult, error) {
+	key := cache.MakeKey(code, "compound-exact", map[string]string{"pool": fmt.Sprintf("%v", poolSizes)})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.CompoundDecodeResult), nil
+	}
+	draws, cfg, err := s.load(stats.StatsRequest{LotteryCode: code})
+	if err != nil {
+		return nil, err
+	}
+	date := ""
+	if len(draws) > 0 {
+		sorted := append([]model.Draw(nil), draws...)
+		sort.Slice(sorted, func(i, j int) bool {
+			if sorted[i].DrawDate != sorted[j].DrawDate {
+				return sorted[i].DrawDate < sorted[j].DrawDate
+			}
+			return sorted[i].Issue < sorted[j].Issue
+		})
+		date = sorted[len(sorted)-1].DrawDate
+	}
+	if len(poolSizes) == 0 {
+		// 默认小复式档位：各球位 +1 码
+		poolSizes = make([]int, len(cfg.Balls))
+		for i, b := range cfg.Balls {
+			poolSizes[i] = b.Count + 1
+		}
+	}
+	res, err := stats.CompoundExactDecode(code, date, cfg.Name, cfg.Balls, poolSizes)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Set(key, res)
+	return res, nil
+}
+
 // 时间工具：避免 service 直接依赖 time（保留以便扩展）
 var _ = time.Now

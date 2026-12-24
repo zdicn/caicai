@@ -717,6 +717,48 @@ export interface CoverExactResult {
   note: string
 }
 
+export interface CompoundDecodeRank {
+  rank: number
+  name: string
+  floating: boolean
+  prob: number
+  payout: number
+  contribution: number
+}
+
+export interface CompoundDecodeSplitPlan {
+  key: string
+  name: string
+  tickets: number
+  any_prize_prob: number
+  expected_pay: number
+  fixed_pay: number
+  roi: number
+  fixed_roi: number
+  single_ticket_any: number
+}
+
+export interface CompoundDecodeResult {
+  lottery_code: string
+  pool_sizes: number[]
+  pick_counts: number[]
+  combos: number
+  cost: number
+  total_combos: number
+  jackpot_prob: number
+  jackpot_odds: number
+  any_prize_prob: number
+  rank_probs: CompoundDecodeRank[]
+  expected_pay: number
+  fixed_pay: number
+  roi: number
+  fixed_roi: number
+  breakeven_text: string
+  split_plans: CompoundDecodeSplitPlan[]
+  approximate: boolean
+  note: string
+}
+
 export interface ChaseStep {
   step: number
   multiplier: number
@@ -832,6 +874,7 @@ export const api = {
   communityLab: (params: any) => http.get<never, CommunityLabResult>('/stats/community-lab', { params, timeout: 120000 }),
   coverExact: (params: any) => http.get<never, CoverExactResult>('/stats/cover-exact', { params, timeout: 120000 }),
   chaseLab: (params: any) => http.get<never, ChaseLabResult>('/stats/chase-lab', { params, timeout: 120000 }),
+  compoundExact: (params: any) => http.get<never, CompoundDecodeResult>('/stats/compound-exact', { params, timeout: 120000 }),
   dantuoLab: (params: any) => http.get<never, DantuoLabResult>('/stats/dantuo-lab', { params, timeout: 120000 }),
   bettingLab: (params: any) => http.get<never, BettingLabResult>('/stats/betting-lab', { params, timeout: 120000 }),
   strategyConfig: () => http.get<never, { active: StrategyConfig }>('/strategy/config'),

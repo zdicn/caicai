@@ -482,6 +482,32 @@ func (h *StatsHandler) ChaseLab(c *gin.Context) {
 	ok(c, res)
 }
 
+// CompoundExact GET /api/v1/stats/compound-exact 复式精确解码（pool_sizes=8,3）
+func (h *StatsHandler) CompoundExact(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	var pools []int
+	if v := strings.TrimSpace(c.Query("pool_sizes")); v != "" {
+		for _, part := range strings.Split(v, ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil || n < 1 {
+				fail(c, 400, "pool_sizes 需为逗号分隔的正整数")
+				return
+			}
+			pools = append(pools, n)
+		}
+	}
+	res, err := h.svc.CompoundExact(code, pools)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
 // ParamLab GET /api/v1/stats/param-lab 策略参数精确理论敏感性实验
 func (h *StatsHandler) ParamLab(c *gin.Context) {
 	code := strings.TrimSpace(c.Query("lottery_code"))

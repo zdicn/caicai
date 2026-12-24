@@ -55,6 +55,9 @@
           <el-menu-item index="/stats/verify">
             <Icon name="target" class="menu-icon" /><template #title>留样核验</template>
           </el-menu-item>
+          <el-menu-item index="/stats/community">
+            <Icon name="flask" class="menu-icon" /><template #title>社区策略实验室</template>
+          </el-menu-item>
           <el-menu-item index="/ledger">
             <Icon name="target" class="menu-icon" /><template #title>前瞻台账</template>
           </el-menu-item>

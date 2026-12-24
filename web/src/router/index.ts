@@ -89,6 +89,12 @@ const router = createRouter({
       meta: { title: '科学概率', theme: 'analysis' },
     },
     {
+      path: '/stats/community',
+      name: 'community',
+      component: () => import('@/views/Community.vue'),
+      meta: { title: '社区策略实验室', theme: 'analysis' },
+    },
+    {
       path: '/ledger',
       name: 'ledger',
       component: () => import('@/views/Ledger.vue'),

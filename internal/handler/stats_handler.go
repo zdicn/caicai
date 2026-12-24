@@ -464,6 +464,58 @@ func (h *StatsHandler) ParamLab(c *gin.Context) {
 	ok(c, res)
 }
 
+// CommunityLab GET /api/v1/stats/community-lab
+func (h *StatsHandler) CommunityLab(c *gin.Context) {
+	req, okReq := bindReq(c)
+	if !okReq {
+		return
+	}
+	rounds := atoiDefault(c.Query("rounds"), 60)
+	pickCount := atoiDefault(c.Query("pick_count"), 5)
+	res, err := h.svc.CommunityLab(req, rounds, pickCount)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// DantuoLab GET /api/v1/stats/dantuo-lab
+func (h *StatsHandler) DantuoLab(c *gin.Context) {
+	req, okReq := bindReq(c)
+	if !okReq {
+		return
+	}
+	frontPool := stats.ParseIntPool(c.Query("front_pool"))
+	backPool := stats.ParseIntPool(c.Query("back_pool"))
+	budget := atoiDefault(c.Query("budget"), 1680)
+	maxTickets := atoiDefault(c.Query("max_tickets"), 840)
+	res, err := h.svc.DantuoLab(req, frontPool, backPool, budget, maxTickets)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
+// BettingLab GET /api/v1/stats/betting-lab
+func (h *StatsHandler) BettingLab(c *gin.Context) {
+	req, okReq := bindReq(c)
+	if !okReq {
+		return
+	}
+	baseTickets := atoiDefault(c.Query("base_tickets"), 1)
+	multiplier := atoiDefault(c.Query("multiplier"), 2)
+	maxSteps := atoiDefault(c.Query("max_steps"), 6)
+	rounds := atoiDefault(c.Query("rounds"), 100)
+	res, err := h.svc.BettingLab(req, baseTickets, multiplier, maxSteps, rounds)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
 func heatLabel(level string) string {
 	switch level {
 	case "hot":

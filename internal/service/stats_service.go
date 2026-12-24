@@ -585,5 +585,98 @@ func (s *StatsService) ParamLab(code string, cfg strategy.Config, samples int) (
 	return res, nil
 }
 
+// CommunityLab 社区策略对撞实验（严格前向留样 + 精确理论 + BH-FDR）
+func (s *StatsService) CommunityLab(req stats.StatsRequest, rounds, pickCount int) (*stats.CommunityLabResult, error) {
+	if rounds < 1 {
+		rounds = 60
+	}
+	if rounds > 150 {
+		rounds = 150
+	}
+	if pickCount < 1 {
+		pickCount = 5
+	}
+	if pickCount > 16 {
+		pickCount = 16
+	}
+	key := cache.MakeKey(req.LotteryCode, "community-lab", map[string]string{
+		"window": req.Window, "from": req.From, "to": req.To,
+		"rounds": fmt.Sprintf("%d", rounds), "pick_count": fmt.Sprintf("%d", pickCount),
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.CommunityLabResult), nil
+	}
+	draws, cfg, err := s.load(req)
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.CommunityLab(draws, cfg.Balls, req, rounds, req.From, pickCount)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Set(key, res)
+	return res, nil
+}
+
+// DantuoLab 胆拖结构精确分析与预算优化
+func (s *StatsService) DantuoLab(req stats.StatsRequest, frontPool, backPool []int, budget, maxTickets int) (*stats.DantuoLabResult, error) {
+	if budget < 0 {
+		budget = 0
+	}
+	if maxTickets < 0 {
+		maxTickets = 0
+	}
+	key := cache.MakeKey(req.LotteryCode, "dantuo-lab", map[string]string{
+		"front": fmt.Sprintf("%v", frontPool), "back": fmt.Sprintf("%v", backPool),
+		"budget": fmt.Sprintf("%d", budget), "max_tickets": fmt.Sprintf("%d", maxTickets),
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.DantuoLabResult), nil
+	}
+	draws, cfg, err := s.load(stats.StatsRequest{LotteryCode: req.LotteryCode})
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.DantuoLab(draws, cfg.Balls, req, frontPool, backPool, budget, maxTickets)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Set(key, res)
+	return res, nil
+}
+
+// BettingLab 倍投/追号资金曲线审计与分奖稀释
+func (s *StatsService) BettingLab(req stats.StatsRequest, baseTickets, multiplier, maxSteps, rounds int) (*stats.BettingLabResult, error) {
+	if baseTickets < 1 {
+		baseTickets = 1
+	}
+	if multiplier < 1 {
+		multiplier = 2
+	}
+	if maxSteps < 1 {
+		maxSteps = 6
+	}
+	if rounds < 1 {
+		rounds = 100
+	}
+	key := cache.MakeKey(req.LotteryCode, "betting-lab", map[string]string{
+		"base": fmt.Sprintf("%d", baseTickets), "mult": fmt.Sprintf("%d", multiplier),
+		"steps": fmt.Sprintf("%d", maxSteps), "rounds": fmt.Sprintf("%d", rounds),
+	})
+	if v, ok := s.cache.Get(key); ok {
+		return v.(*stats.BettingLabResult), nil
+	}
+	draws, cfg, err := s.load(req)
+	if err != nil {
+		return nil, err
+	}
+	res, err := stats.BettingLab(draws, cfg.Balls, req, baseTickets, multiplier, maxSteps, rounds)
+	if err != nil {
+		return nil, err
+	}
+	s.cache.Set(key, res)
+	return res, nil
+}
+
 // 时间工具：避免 service 直接依赖 time（保留以便扩展）
 var _ = time.Now

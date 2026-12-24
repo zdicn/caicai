@@ -609,6 +609,117 @@ export interface AutoStatus {
   results: Record<string, { total: number; inserted: number; skipped: number; latest_issue: string; latest_date: string }>
 }
 
+export interface CommunityStrategyRow {
+  id: string
+  name: string
+  family: string
+  note: string
+  round_wins: number
+  rounds: number
+  round_win_rate: number
+  wilson_ci: [number, number]
+  exact_win_prob: number
+  exact_expected_wins: number
+  exact_p: number
+  exact_bh: number
+  exact_significant: boolean
+  ticket_win_rate: number
+  avg_hit_per_ticket: number
+  cost: number
+  payout: number
+  floating_payout: number
+  roi: number
+  normal_roi: number
+  structure_gain: number
+  mcnemar_vs_random_p: number
+  mcnemar_bh: number
+}
+
+export interface CommunityLabResult {
+  lottery_code: string
+  lottery_name: string
+  rounds: number
+  from: string
+  to: string
+  pick_count: number
+  lookback: number
+  prize_rule: string
+  strategies: CommunityStrategyRow[]
+  leakage: { honest_round_win_rate: number; leaked_round_win_rate: number; inflation_pp: number; note: string }
+  conclusion: string
+  note: string
+}
+
+export interface DantuoStructure {
+  front_dan: number
+  front_tuo: number
+  back_dan: number
+  back_tuo: number
+  tickets: number
+  cost: number
+  exact_round_win_prob: number
+  independent_round_win_prob: number
+  structure_gain: number
+  jackpot_prob: number
+  ticket_any_prize_prob: number
+  expected_payout: number
+  expected_net: number
+  fixed_roi: number
+  reference_roi: number
+  normal_roi: number
+  approximate: boolean
+}
+
+export interface DantuoLabResult {
+  lottery_code: string
+  lottery_name: string
+  prize_rule: string
+  front_pool: number[]
+  back_pool: number[]
+  budget: number
+  max_tickets: number
+  structures: DantuoStructure[]
+  optimal_by_goal: Record<string, DantuoStructure>
+  dan_penalty: { back_dan: number; best_structure: string; tickets: number; exact_round_win_prob: number; loss_pp: number }[]
+  identity_test: { identical: boolean; description: string; variants: DantuoStructure[] }
+  kelly: number
+  conclusion: string
+  note: string
+}
+
+export interface BettingLabResult {
+  lottery_code: string
+  lottery_name: string
+  base_tickets: number
+  multiplier: number
+  max_steps: number
+  rounds: number
+  single_ticket_any_prob: number
+  single_ticket_expected: number
+  single_ticket_fixed_expect: number
+  single_ticket_expected_net: number
+  kelly: number
+  steps: {
+    step: number; multiplier: number; tickets: number; cost: number; cumulative_cost: number
+    exact_win_prob: number; prob_reach: number; prob_stop_here: number; expected_payout: number; net_if_win: number
+  }[]
+  max_round_cost: number
+  ruin_prob: number
+  round_expected_cost: number
+  round_expected_payout: number
+  round_expected_net: number
+  round_normal_net: number
+  historical: { rounds: number; wins: number; max_step_used: number; peak_cost: number; max_drawdown: number; final_net: number; stop_by_limit: number }
+  simulation: { paths: number; net_p05: number; net_p50: number; net_p95: number }
+  dilution: {
+    applicable: boolean; main_pool: number; main_pick: number; birthday_pool: number
+    all_birthday_combos_share: number; observed_birthday_rate: number; observed_rounds: number
+    relative_collision_mult: number; note: string
+  }
+  conclusion: string
+  note: string
+}
+
 export const api = {
   lotteries: () => http.get<never, Lottery[]>('/lotteries'),
   draws: (params: any) => http.get<never, PageResult<Draw>>('/draws', { params }),
@@ -653,6 +764,9 @@ export const api = {
   compoundOdds: (code: string) => http.get<never, CompoundOddsResult>('/stats/compound-odds', { params: { lottery_code: code } }),
   payout: (code: string) => http.get<never, PayoutResult>('/stats/payout', { params: { lottery_code: code } }),
   paramLab: (code: string, samples = 8) => http.get<never, ParamLabResult>('/stats/param-lab', { params: { lottery_code: code, samples } }),
+  communityLab: (params: any) => http.get<never, CommunityLabResult>('/stats/community-lab', { params, timeout: 120000 }),
+  dantuoLab: (params: any) => http.get<never, DantuoLabResult>('/stats/dantuo-lab', { params, timeout: 120000 }),
+  bettingLab: (params: any) => http.get<never, BettingLabResult>('/stats/betting-lab', { params, timeout: 120000 }),
   strategyConfig: () => http.get<never, { active: StrategyConfig }>('/strategy/config'),
   strategySave: (config: StrategyConfig) => http.put<never, { active: StrategyConfig }>('/strategy/config', { config }),
   ledgerSummary: (code?: string) => http.get<never, LedgerSummary>('/ledger/summary', { params: code ? { lottery_code: code } : {} }),

@@ -58,14 +58,15 @@ npx vite build              # 产物输出到 web/dist，供 go:embed 内嵌
 - CSV / Excel 手动导入、导出；完整性校验（重复期号、断档、号码越界/重复、日期单调性）。
 - 增量持久化到 SQLite，唯一索引 `lottery_code + issue` 去重。
 
-**② 数据分析（15 个页面）**
+**② 数据分析（16 个页面）**
 - 基础：频率、遗漏、冷热、走势、真实数据状态走线、形态、组合、时间聚合（当年/当月/当日）。
 - 检验：χ²、Z、滚动频率、lag1–5 自相关、共现置换、变点扫描、六项随机性体检 + BH-FDR、70/30 样本外预测力、蒙特卡洛。
 - 组号：理论均衡 5 注单式 + 小/大复式，16 项可调策略参数与 5 组预设（`GET/PUT /api/v1/strategy/config` 持久化，调参不影响固定业务模块）。
 - 精确理论：副球位枚举 + membership 单元分解 DP 求「至少一注中奖」精确概率、泊松二项双侧检验、Wilson 95% CI、McNemar 精确检验、区块 Bootstrap、成本与 ROI、大乐透奖级按日期版本化。
 - 实验与留痕：前向留样核验、旋转矩阵缩水覆盖三方案对照、参数敏感性实验室（`/stats/param-lab`）、开奖前冻结且不可覆写的前瞻台账（`/ledger`）。
+- 社区策略实验室（`/stats/community`）：12 类社区信号对撞（热号/追冷/遗漏回补/χ² 偏离/关系码/和值通道/尾数/马尔可夫/投票集成 + 前视偏差演示）、胆拖结构精确分类与预算优化、倍投/追号资金曲线与生日号分奖稀释审计。
 
-**已验证的核心结论**：16 项策略参数中真正有可证结构效应的只有「副球位去重」（负相关提高期级覆盖）；缩水覆盖无额外增益；所有组号方案的每元期望回报恒定。
+**已验证的核心结论**：16 项策略参数与 12 类社区选号信号中，真正有可证结构效应的只有「副球位去重」（负相关提高期级覆盖）；胆拖只改变同预算下的中奖率（双色球后区设胆代价约 −20pp），不改每元期望；倍投放大成本与方差、凯利 `f*=0`；缩水覆盖无额外增益；所有组号方案的每元期望回报恒定。
 
 ## 目录结构
 
@@ -86,7 +87,7 @@ npx vite build              # 产物输出到 web/dist，供 go:embed 内嵌
 
 ## 接口与验证
 
-全部 API 位于 `/api/v1`，统一响应 `{ "code": 0, "message": "ok", "data": { ... } }`；完整清单见 `ARCHITECTURE.md` §7。常用端点：`/lotteries`、`/draws/recent`、`/draws/auto/update`、`/draws/check`、`/strategy/config`、`/stats/scope`、`/stats/verify`、`/stats/cover-lab`、`/stats/param-lab`、`/ledger/summary`。
+全部 API 位于 `/api/v1`，统一响应 `{ "code": 0, "message": "ok", "data": { ... } }`；完整清单见 `ARCHITECTURE.md` §7。常用端点：`/lotteries`、`/draws/recent`、`/draws/auto/update`、`/draws/check`、`/strategy/config`、`/stats/scope`、`/stats/verify`、`/stats/cover-lab`、`/stats/param-lab`、`/stats/community-lab`、`/stats/dantuo-lab`、`/stats/betting-lab`、`/ledger/summary`。
 
 ```bash
 CGO_ENABLED=1 go test -race ./...

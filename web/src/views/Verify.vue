@@ -8,6 +8,8 @@
           <el-option label="连续 50 次" :value="50" />
           <el-option label="连续 60 次" :value="60" />
           <el-option label="连续 100 次" :value="100" />
+          <el-option label="连续 200 次" :value="200" />
+          <el-option label="连续 500 次" :value="500" />
         </el-select>
         <el-date-picker
           v-model="fromDate"
@@ -543,7 +545,7 @@ const pc = computed(() => result.value?.pick_count ?? strategyStore.config.pick_
 const strategyLabel = computed(() => STRATEGY_LABELS[result.value?.strategy_config?.strategy ?? strategyStore.config.strategy])
 const route = useRoute()
 const initRounds = Number(route.query.rounds)
-const rounds = ref([10, 30, 50, 60, 100].includes(initRounds) ? initRounds : 30)
+const rounds = ref([10, 30, 50, 60, 100, 200, 500].includes(initRounds) ? initRounds : 30)
 const initStart = typeof route.query.start_date === 'string' ? route.query.start_date : ''
 const fromDate = ref<string | null>(/^\d{4}-\d{2}-\d{2}$/.test(initStart) ? initStart : null)
 const result = ref<VerifyResult | null>(null)

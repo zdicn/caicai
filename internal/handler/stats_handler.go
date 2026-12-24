@@ -370,8 +370,8 @@ func (h *StatsHandler) Verify(c *gin.Context) {
 	rounds := 30
 	if s := c.Query("rounds"); s != "" {
 		v, err := strconv.Atoi(s)
-		if err != nil || v < 1 || v > 200 {
-			fail(c, 400, "rounds 需为 1~200 的整数")
+		if err != nil || v < 1 || v > 500 {
+			fail(c, 400, "rounds 需为 1~500 的整数")
 			return
 		}
 		rounds = v

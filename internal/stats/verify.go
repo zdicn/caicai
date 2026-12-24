@@ -148,8 +148,8 @@ func VerifyWithConfig(draws []model.Draw, balls []model.BallSpec, req StatsReque
 	if rounds <= 0 {
 		rounds = 30
 	}
-	if rounds > 200 {
-		rounds = 200
+	if rounds > 500 {
+		rounds = 500
 	}
 	sorted := append([]model.Draw(nil), draws...)
 	sort.Slice(sorted, func(i, j int) bool {

@@ -67,6 +67,7 @@ npx vite build              # 产物输出到 web/dist，供 go:embed 内嵌
 - 社区策略实验室（`/stats/community`）：12 类社区信号对撞（热号/追冷/遗漏回补/χ² 偏离/关系码/和值通道/尾数/马尔可夫/投票集成 + 前视偏差演示）、胆拖结构精确分类与预算优化、倍投/追号资金曲线与生日号分奖稀释审计、追号回本审计（`/stats/chase-lab`）。
 - 缩水覆盖精确奖级分布（`/stats/cover-exact`）：枚举候选池全部 C(m,k) 开奖子集，按日期版本化奖级表求票组逐级中奖概率、条件期级中奖率与精确 ROI；整体 ROI 与单注参考回报率恒等（期望线性性）。
 - 复式精确解码（`/stats/compound-exact` + Verify 页解码器）：给定任意复式选号数（`pool_sizes`），精确枚举命中区间求逐级「至少 1 注中奖」概率、期望奖金、ROI，并给出「同注数同池拆单」对照。
+- 拆单结构优化（`/stats/split-lab` + Verify 页拆单表）：固定选号池与注数预算，精确对照「复式展开 / 贪心拆单 / 同池随机 / 重复同注」四种结构的期级中奖率，回答「同预算怎么拆单式中奖最多」。
 
 **已验证的核心结论**：16 项策略参数与 12 类社区选号信号中，真正有可证结构效应的只有「副球位去重」（负相关提高期级覆盖）；胆拖只改变同预算下的中奖率（双色球后区设胆代价约 −20pp），不改每元期望；倍投放大成本与方差、凯利 `f*=0`；缩水覆盖无额外增益；所有组号方案的每元期望回报恒定。
 
@@ -89,7 +90,7 @@ npx vite build              # 产物输出到 web/dist，供 go:embed 内嵌
 
 ## 接口与验证
 
-全部 API 位于 `/api/v1`，统一响应 `{ "code": 0, "message": "ok", "data": { ... } }`；完整清单见 `ARCHITECTURE.md` §7。常用端点：`/lotteries`、`/draws/recent`、`/draws/auto/update`、`/draws/check`、`/strategy/config`、`/stats/scope`、`/stats/verify`、`/stats/cover-lab`、`/stats/param-lab`、`/stats/community-lab`、`/stats/dantuo-lab`、`/stats/betting-lab`、`/stats/cover-exact`、`/stats/compound-exact`、`/stats/chase-lab`、`/ledger/summary`。
+全部 API 位于 `/api/v1`，统一响应 `{ "code": 0, "message": "ok", "data": { ... } }`；完整清单见 `ARCHITECTURE.md` §7。常用端点：`/lotteries`、`/draws/recent`、`/draws/auto/update`、`/draws/check`、`/strategy/config`、`/stats/scope`、`/stats/verify`、`/stats/cover-lab`、`/stats/param-lab`、`/stats/community-lab`、`/stats/dantuo-lab`、`/stats/betting-lab`、`/stats/cover-exact`、`/stats/compound-exact`、`/stats/split-lab`、`/stats/chase-lab`、`/ledger/summary`。
 
 ```bash
 CGO_ENABLED=1 go test -race ./...

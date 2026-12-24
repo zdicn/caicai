@@ -212,6 +212,30 @@
           </el-table>
           <div class="verify-rule verify-rule--note">{{ compoundDecode.note }} 回本门槛：{{ compoundDecode.breakeven_text }}</div>
         </template>
+
+        <!-- 拆单结构优化 -->
+        <div class="compound-decode" v-loading="splitLoading">
+          <div class="compound-decode__toolbar">
+            <span class="compound-decode__title">拆单结构优化 · 同预算怎样拆出最高期级中奖率</span>
+            <span class="tool-label">预算注数</span>
+            <el-input-number v-model="splitBudget" :min="1" :max="500" size="small" controls-position="right" style="width: 100px" />
+            <el-button size="small" type="primary" @click="loadSplit">拆单优化</el-button>
+          </div>
+          <template v-if="splitLab">
+            <el-alert :title="splitLab.conclusion" type="info" :closable="false" show-icon style="margin-top: 8px" />
+            <el-table :data="splitLab.schemes" size="small" style="margin-top: 10px" :row-class-name="splitRowClass">
+              <el-table-column prop="name" label="方案" min-width="180" />
+              <el-table-column label="注数" width="70" align="right"><template #default="{ row }">{{ row.tickets }}</template></el-table-column>
+              <el-table-column label="主球组合数" width="100" align="right"><template #default="{ row }">{{ row.distinct_main }}</template></el-table-column>
+              <el-table-column label="副球组合数" width="100" align="right"><template #default="{ row }">{{ row.distinct_extra }}</template></el-table-column>
+              <el-table-column label="期级任意奖概率" width="130" align="right">
+                <template #default="{ row }"><b class="mono">{{ (row.any_prize_prob * 100).toFixed(2) }}%</b></template>
+              </el-table-column>
+              <el-table-column prop="note" label="说明" min-width="220" />
+            </el-table>
+            <div class="verify-rule verify-rule--note">{{ splitLab.note }}</div>
+          </template>
+        </div>
       </div>
     </el-card>
 
@@ -496,6 +520,7 @@ import {
   type CoverLabResult,
   type CoverExactResult,
   type CompoundDecodeResult,
+  type SplitLabResult,
   type InferenceResult,
   type ParamLabResult,
 } from '@/api'
@@ -528,6 +553,9 @@ const cover = ref<CoverLabResult | null>(null)
 const coverExact = ref<CoverExactResult | null>(null)
 const compoundDecode = ref<CompoundDecodeResult | null>(null)
 const decodePools = ref<number[]>([])
+const splitLab = ref<SplitLabResult | null>(null)
+const splitBudget = ref(20)
+const splitLoading = ref(false)
 const coverLoading = ref(false)
 const coverPool = ref(10)
 const coverBudget = ref(42)
@@ -712,6 +740,21 @@ async function loadCompoundDecode() {
   }
 }
 
+function splitRowClass({ row }: { row: { key: string } }) {
+  return row.key === (splitLab.value?.best_key || '') ? 'split-best-row' : ''
+}
+async function loadSplit() {
+  if (!code.value || isPositional.value) return
+  splitLoading.value = true
+  try {
+    splitLab.value = await api.splitLab({ lottery_code: code.value, pool_sizes: decodePools.value.join(','), budget: splitBudget.value })
+  } catch {
+    splitLab.value = null
+  } finally {
+    splitLoading.value = false
+  }
+}
+
 function onResize() { chart?.resize() }
 onMounted(async () => {
   await lotteryStore.load()
@@ -721,10 +764,11 @@ onMounted(async () => {
   loadCover()
   loadParamLab()
   loadCompoundDecode()
+  loadSplit()
   window.addEventListener('resize', onResize)
 })
 watch([code, () => windowStore.window, () => strategyStore.configJSON], () => load())
-watch(code, () => { resetCoverDefaults(); resetDecodePools(); loadCover(); loadParamLab(); loadCompoundDecode() })
+watch(code, () => { resetCoverDefaults(); resetDecodePools(); loadCover(); loadParamLab(); loadCompoundDecode(); loadSplit() })
 watch(() => strategyStore.configJSON, () => loadParamLab())
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
@@ -771,6 +815,7 @@ onBeforeUnmount(() => {
 .compound-decode__title { font-size: var(--fs-sm); font-weight: 600; margin-right: 6px; }
 .compound-decode__toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .compound-decode .neg { color: var(--color-danger); }
+:deep(.split-best-row) { background: var(--color-accent-soft) !important; }
 .delta-up { color: var(--color-danger); font-family: var(--font-mono); font-weight: 600; }
 .delta-down { color: var(--color-good); font-family: var(--font-mono); font-weight: 600; }
 :deep(.ball-num + .ball-num) { margin-left: 0; }

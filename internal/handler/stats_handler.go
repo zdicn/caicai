@@ -508,6 +508,33 @@ func (h *StatsHandler) CompoundExact(c *gin.Context) {
 	ok(c, res)
 }
 
+// SplitLab GET /api/v1/stats/split-lab 拆单结构优化（pool_sizes=10,2&budget=20）
+func (h *StatsHandler) SplitLab(c *gin.Context) {
+	code := strings.TrimSpace(c.Query("lottery_code"))
+	if code == "" {
+		fail(c, 400, "缺少 lottery_code")
+		return
+	}
+	var pools []int
+	if v := strings.TrimSpace(c.Query("pool_sizes")); v != "" {
+		for _, part := range strings.Split(v, ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil || n < 1 {
+				fail(c, 400, "pool_sizes 需为逗号分隔的正整数")
+				return
+			}
+			pools = append(pools, n)
+		}
+	}
+	budget := atoiDefault(c.Query("budget"), 0)
+	res, err := h.svc.SplitLab(code, pools, budget)
+	if err != nil {
+		fail(c, 400, err.Error())
+		return
+	}
+	ok(c, res)
+}
+
 // ParamLab GET /api/v1/stats/param-lab 策略参数精确理论敏感性实验
 func (h *StatsHandler) ParamLab(c *gin.Context) {
 	code := strings.TrimSpace(c.Query("lottery_code"))

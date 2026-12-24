@@ -759,6 +759,29 @@ export interface CompoundDecodeResult {
   note: string
 }
 
+export interface SplitScheme {
+  key: string
+  name: string
+  tickets: number
+  distinct_main: number
+  distinct_extra: number
+  any_prize_prob: number
+  note: string
+}
+
+export interface SplitLabResult {
+  lottery_code: string
+  pool_sizes: number[]
+  pick_counts: number[]
+  budget: number
+  cost: number
+  pool_combos: number
+  schemes: SplitScheme[]
+  best_key: string
+  conclusion: string
+  note: string
+}
+
 export interface ChaseStep {
   step: number
   multiplier: number
@@ -875,6 +898,7 @@ export const api = {
   coverExact: (params: any) => http.get<never, CoverExactResult>('/stats/cover-exact', { params, timeout: 120000 }),
   chaseLab: (params: any) => http.get<never, ChaseLabResult>('/stats/chase-lab', { params, timeout: 120000 }),
   compoundExact: (params: any) => http.get<never, CompoundDecodeResult>('/stats/compound-exact', { params, timeout: 120000 }),
+  splitLab: (params: any) => http.get<never, SplitLabResult>('/stats/split-lab', { params, timeout: 120000 }),
   dantuoLab: (params: any) => http.get<never, DantuoLabResult>('/stats/dantuo-lab', { params, timeout: 120000 }),
   bettingLab: (params: any) => http.get<never, BettingLabResult>('/stats/betting-lab', { params, timeout: 120000 }),
   strategyConfig: () => http.get<never, { active: StrategyConfig }>('/strategy/config'),

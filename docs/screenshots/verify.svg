@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="'Microsoft YaHei','PingFang SC',sans-serif">
+  <rect width="960" height="560" fill="#14171c"/>
+  <rect x="0" y="0" width="176" height="560" fill="#191d24"/>
+  <rect x="176" y="0" width="1" height="560" fill="#2a2f38"/>
+  <text x="20" y="34" fill="#e8eaed" font-size="14" font-weight="600">彩票统计终端</text>
+  <text x="20" y="52" fill="#7a8394" font-size="10">概率与分布</text>
+  <text x="20" y="92" fill="#7a8394" font-size="10">概率验证</text>
+  <rect x="8" y="100" width="160" height="28" rx="6" fill="#243042"/>
+  <text x="20" y="119" fill="#8ab4f8" font-size="12">留样核验</text>
+  <text x="20" y="150" fill="#c9ced8" font-size="12">社区策略实验室</text>
+  <text x="20" y="176" fill="#c9ced8" font-size="12">前瞻台账</text>
+
+  <rect x="176" y="0" width="784" height="48" fill="#191d24"/>
+  <rect x="176" y="48" width="784" height="1" fill="#2a2f38"/>
+  <text x="196" y="29" fill="#7a8394" font-size="12">数据分析</text>
+  <text x="252" y="29" fill="#e8eaed" font-size="13" font-weight="600">留样核验 · 理论均衡</text>
+  <text x="420" y="29" fill="#7a8394" font-size="11">每期留 5 注组号，下次开奖核验</text>
+
+  <rect x="192" y="64" width="300" height="28" rx="6" fill="#222934" stroke="#2a2f38"/>
+  <text x="204" y="82" fill="#c9ced8" font-size="11">连续 500 次 ▾</text>
+  <rect x="502" y="64" width="180" height="28" rx="6" fill="#222934" stroke="#2a2f38"/>
+  <text x="514" y="82" fill="#7a8394" font-size="11">起始日期（默认末尾）</text>
+  <rect x="694" y="64" width="90" height="28" rx="6" fill="#243042"/>
+  <text x="706" y="82" fill="#8ab4f8" font-size="11">开始核验</text>
+
+  <!-- KPI row -->
+  <g>
+    <rect x="192" y="106" width="180" height="70" rx="8" fill="#1c2028" stroke="#262b35"/>
+    <text x="208" y="126" fill="#7a8394" font-size="10">期级中奖率</text>
+    <text x="208" y="152" fill="#e8eaed" font-size="18" font-weight="600">33.4%</text>
+    <text x="208" y="168" fill="#7a8394" font-size="9">167 / 500 期</text>
+
+    <rect x="382" y="106" width="180" height="70" rx="8" fill="#1c2028" stroke="#262b35"/>
+    <text x="398" y="126" fill="#7a8394" font-size="10">精确理论期级</text>
+    <text x="398" y="152" fill="#e8eaed" font-size="18" font-weight="600">32.9%</text>
+    <text x="398" y="168" fill="#7a8394" font-size="9">结构感知 DP 零误差</text>
+
+    <rect x="572" y="106" width="180" height="70" rx="8" fill="#1c2028" stroke="#262b35"/>
+    <text x="588" y="126" fill="#7a8394" font-size="10">泊松二项检验 p</text>
+    <text x="588" y="152" fill="#4caf7d" font-size="18" font-weight="600">0.858</text>
+    <text x="588" y="168" fill="#7a8394" font-size="9">与理论一致（不显著）</text>
+
+    <rect x="762" y="106" width="182" height="70" rx="8" fill="#1c2028" stroke="#262b35"/>
+    <text x="778" y="126" fill="#7a8394" font-size="10">结构增益</text>
+    <text x="778" y="152" fill="#e8eaed" font-size="18" font-weight="600">+3.6pp</text>
+    <text x="778" y="168" fill="#7a8394" font-size="9">副球位去重（负相关覆盖）</text>
+  </g>
+
+  <!-- inference -->
+  <rect x="192" y="190" width="752" height="60" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="210" fill="#7a8394" font-size="10">随机对照 29.0% · McNemar p = 0.147（不显著） · 命中差 Bootstrap 95% [-0.434, -0.028]</text>
+  <text x="208" y="228" fill="#7a8394" font-size="10">实测 167 期与结构感知精确理论期望 164.7 期一致（p=0.8576）：期级优势由注间负相关完全解释，非号码命中率提升</text>
+  <text x="208" y="244" fill="#7a8394" font-size="9">换期数会重算全部口径：50 期 46% 是波动，500 期回到 33.4%</text>
+
+  <!-- chart area -->
+  <rect x="192" y="262" width="752" height="150" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="282" fill="#e8eaed" font-size="12" font-weight="600">逐轮命中对比（每轮 5 注）</text>
+  <text x="380" y="282" fill="#7a8394" font-size="9">横轴：连续 500 期 · 纵轴：命中数</text>
+  <rect x="208" y="292" width="712" height="1" fill="#2a2f38"/>
+  <rect x="208" y="292" width="712" height="112" fill="none" stroke="#2a2f38"/>
+  <text x="216" y="316" fill="#7a8394" font-size="9">5</text>
+  <text x="216" y="352" fill="#7a8394" font-size="9">3</text>
+  <text x="216" y="388" fill="#7a8394" font-size="9">1</text>
+  <g fill="#8ab4f8" opacity="0.85">
+    <circle cx="260" cy="336" r="3"/><circle cx="300" cy="352" r="3"/><circle cx="340" cy="330" r="3"/>
+    <circle cx="380" cy="360" r="3"/><circle cx="420" cy="344" r="3"/><circle cx="460" cy="352" r="3"/>
+    <circle cx="500" cy="336" r="3"/><circle cx="540" cy="360" r="3"/><circle cx="580" cy="348" r="3"/>
+    <circle cx="620" cy="336" r="3"/><circle cx="660" cy="352" r="3"/><circle cx="700" cy="344" r="3"/>
+    <circle cx="740" cy="360" r="3"/><circle cx="780" cy="348" r="3"/><circle cx="820" cy="336" r="3"/>
+    <circle cx="860" cy="356" r="3"/><circle cx="900" cy="344" r="3"/>
+  </g>
+
+  <!-- compound + cover cards -->
+  <rect x="192" y="422" width="372" height="126" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="442" fill="#e8eaed" font-size="12" font-weight="600">单式 vs 小/大复式 · 同期留样对照</text>
+  <text x="208" y="462" fill="#7a8394" font-size="9">方案　　　注数　成本　实测回报率　理论回报率　期级率</text>
+  <text x="208" y="480" fill="#c9ced8" font-size="9">单式 5 注　　5　　¥10　26.0%　　　44.8%　　　 33.4%</text>
+  <text x="208" y="498" fill="#c9ced8" font-size="9">小复式 7+2　14　 ¥28　32.1%　　　44.8%　　　 42.7%</text>
+  <text x="208" y="516" fill="#c9ced8" font-size="9">大复式 8+3　84　 ¥168 33.2%　　　44.8%　　　 20.4%</text>
+  <text x="208" y="534" fill="#7a8394" font-size="9">复式提高期级概率；回报率恒定（期望线性性）</text>
+
+  <rect x="574" y="422" width="370" height="126" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="590" y="442" fill="#e8eaed" font-size="12" font-weight="600">旋转矩阵 · 缩水覆盖对照</text>
+  <text x="590" y="462" fill="#7a8394" font-size="9">缩水覆盖（中6保5） · 全覆盖下界 42 注 · 覆盖率 87.3%</text>
+  <text x="590" y="480" fill="#7a8394" font-size="9">前提概率 C(10,6)/C(33,6) = 0.019% · 实测 0/500 期</text>
+  <text x="590" y="498" fill="#7a8394" font-size="9">缩水 12.1% / 同池随机 10.4% / 全池随机 9.8%</text>
+  <text x="590" y="516" fill="#7a8394" font-size="9">结构效应 p=1.0000 · 候选池效应 p=1.0000</text>
+  <text x="590" y="534" fill="#7a8394" font-size="9">缩水只改分布形状，不改单注概率与每元期望</text>
+</svg>

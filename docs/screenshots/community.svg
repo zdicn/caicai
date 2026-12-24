@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="'Microsoft YaHei','PingFang SC',sans-serif">
+  <rect width="960" height="560" fill="#14171c"/>
+  <rect x="0" y="0" width="176" height="560" fill="#191d24"/>
+  <rect x="176" y="0" width="1" height="560" fill="#2a2f38"/>
+  <text x="20" y="34" fill="#e8eaed" font-size="14" font-weight="600">彩票统计终端</text>
+  <text x="20" y="52" fill="#7a8394" font-size="10">概率与分布</text>
+  <text x="20" y="92" fill="#7a8394" font-size="10">概率验证</text>
+  <text x="20" y="118" fill="#c9ced8" font-size="12">留样核验</text>
+  <rect x="8" y="126" width="160" height="28" rx="6" fill="#243042"/>
+  <text x="20" y="145" fill="#8ab4f8" font-size="12">社区策略实验室</text>
+  <text x="20" y="176" fill="#c9ced8" font-size="12">前瞻台账</text>
+
+  <rect x="176" y="0" width="784" height="48" fill="#191d24"/>
+  <rect x="176" y="48" width="784" height="1" fill="#2a2f38"/>
+  <text x="196" y="29" fill="#7a8394" font-size="12">数据分析</text>
+  <text x="252" y="29" fill="#e8eaed" font-size="13" font-weight="600">社区策略实验室</text>
+  <text x="380" y="29" fill="#7a8394" font-size="11">社区选号信号对撞 / 胆拖结构优化 / 倍投与分奖审计 / 追号回本审计</text>
+
+  <!-- 1 community collision -->
+  <rect x="192" y="64" width="752" height="182" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="86" fill="#e8eaed" font-size="13" font-weight="600">社区策略对撞榜 · 严格前向留样</text>
+  <text x="560" y="86" fill="#7a8394" font-size="10">期数 60 · 每期 5 注 · [运行对撞]</text>
+  <rect x="208" y="98" width="720" height="26" rx="5" fill="#1b2430" stroke="#2a3a50"/>
+  <text x="220" y="115" fill="#c9ced8" font-size="9">5 彩种 40–60 期检验，BH-FDR 5% 下 0/46 显著。副球位去重增益：ssq +4.38pp / dlt +2.46pp / qlc +0.55pp；位选型 0</text>
+  <g font-size="9" fill="#c9ced8">
+    <rect x="208" y="132" width="720" height="1" fill="#2a2f38"/>
+    <text x="208" y="148" fill="#7a8394">策略</text><text x="340" y="148" fill="#7a8394">流派</text><text x="430" y="148" fill="#7a8394">实测期级</text>
+    <text x="520" y="148" fill="#7a8394">精确理论</text><text x="612" y="148" fill="#7a8394">Exact BH</text><text x="700" y="148" fill="#7a8394">注级中奖</text>
+    <text x="790" y="148" fill="#7a8394">常态 ROI</text>
+    <text x="208" y="170">理论均衡（基线）</text><text x="340" y="170">基准</text><text x="430" y="170">43.3%</text><text x="520" y="170">41.9%</text><text x="612" y="170">0.912</text><text x="700" y="170">6.7%</text><text x="790" y="170">−21%</text>
+    <text x="208" y="188">热号加权</text><text x="340" y="188">频率</text><text x="430" y="188">41.7%</text><text x="520" y="188">41.5%</text><text x="612" y="188">0.964</text><text x="700" y="188">6.7%</text><text x="790" y="188">−21%</text>
+    <text x="208" y="206">遗漏回补</text><text x="340" y="206">遗漏</text><text x="430" y="206">40.0%</text><text x="520" y="206">41.2%</text><text x="612" y="206">0.842</text><text x="700" y="206">6.6%</text><text x="790" y="206">−20%</text>
+    <text x="208" y="224">一阶马尔可夫</text><text x="340" y="224">转移</text><text x="430" y="224">45.0%</text><text x="520" y="224">43.0%</text><text x="612" y="224">0.771</text><text x="700" y="224">6.9%</text><text x="790" y="224">−21%</text>
+  </g>
+  <rect x="208" y="234" width="720" height="1" fill="#2a2f38"/>
+  <text x="208" y="252" fill="#7a8394" font-size="9">前视偏差演示：诚实口径 43.3% → 偷看答案 100%（虚增 +56.7pp）</text>
+
+  <!-- 2 dantuo + betting + chase -->
+  <rect x="192" y="258" width="372" height="126" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="278" fill="#e8eaed" font-size="12" font-weight="600">胆拖结构精确优化器</text>
+  <text x="208" y="296" fill="#7a8394" font-size="9">预算 ¥1680 · 注数上限 840 · [枚举结构]</text>
+  <text x="208" y="316" fill="#c9ced8" font-size="9">ssq 413 种结构 · 最高 36.64%（前 2 胆+9 拖 / 后 0 胆+5 拖）</text>
+  <text x="208" y="334" fill="#c9ced8" font-size="9">后区设 1 胆代价 −20.00pp · 换胆恒等验证通过</text>
+  <text x="208" y="352" fill="#c9ced8" font-size="9">所有结构 ROI 恒定 44.77% · 凯利 f* = 0</text>
+  <text x="208" y="370" fill="#7a8394" font-size="9">dlt 491 结构最高 47.43%（同结构）</text>
+
+  <rect x="574" y="258" width="370" height="126" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="590" y="278" fill="#e8eaed" font-size="12" font-weight="600">倍投 / 追号资金审计</text>
+  <text x="590" y="296" fill="#7a8394" font-size="9">每步 1 注 · 倍增 ×2 · 级数 6 · [审计]</text>
+  <text x="590" y="316" fill="#c9ced8" font-size="9">总投入 ¥126 · 资金触顶概率 1.26% · 凯利 f* = 0</text>
+  <text x="590" y="334" fill="#c9ced8" font-size="9">第 6 级回本需四等奖 ¥200 · 回收概率 0.0444%</text>
+  <text x="590" y="352" fill="#c9ced8" font-size="9">每轮期望净额 ¥−22.53</text>
+  <text x="590" y="370" fill="#7a8394" font-size="9">生日号全 ≤31 占比 66.5% · 碰撞倍数 ×1.50</text>
+
+  <rect x="192" y="396" width="752" height="150" rx="8" fill="#1c2028" stroke="#262b35"/>
+  <text x="208" y="416" fill="#e8eaed" font-size="12" font-weight="600">追号回本审计 · 只追 N 级，回本要中多大的奖</text>
+  <text x="640" y="416" fill="#7a8394" font-size="9">每步 1 注 · 倍增 2 · 级数 6 · [审计回本]</text>
+  <g font-size="9" fill="#c9ced8">
+    <rect x="208" y="424" width="720" height="1" fill="#2a2f38"/>
+    <text x="208" y="440" fill="#7a8394">阶</text><text x="250" y="440" fill="#7a8394">倍数</text><text x="310" y="440" fill="#7a8394">本阶投入</text>
+    <text x="400" y="440" fill="#7a8394">累计投入</text><text x="500" y="440" fill="#7a8394">到达概率</text><text x="600" y="440" fill="#7a8394">回本所需奖级</text>
+    <text x="760" y="440" fill="#7a8394">回收概率</text>
+    <text x="208" y="460">1</text><text x="250" y="460">×1</text><text x="310" y="460">¥2</text><text x="400" y="460">¥2</text><text x="500" y="460">100%</text><text x="600" y="460">六等奖 ¥5</text><text x="760" y="460">6.70%</text>
+    <text x="208" y="478">2</text><text x="250" y="478">×2</text><text x="310" y="478">¥4</text><text x="400" y="478">¥6</text><text x="500" y="478">93.3%</text><text x="600" y="478">五等奖 ¥10</text><text x="760" y="478">0.82%</text>
+    <text x="208" y="496">3</text><text x="250" y="496">×4</text><text x="310" y="496">¥8</text><text x="400" y="496">¥14</text><text x="500" y="496">81.2%</text><text x="600" y="496">四等奖 ¥200</text><text x="760" y="496">0.044%</text>
+    <text x="208" y="514">4</text><text x="250" y="514">×8</text><text x="310" y="514">¥16</text><text x="400" y="514">¥30</text><text x="500" y="514">61.5%</text><text x="600" y="514">四等奖 ¥200</text><text x="760" y="514">0.044%</text>
+    <text x="208" y="532">5</text><text x="250" y="532">×16</text><text x="310" y="532">¥32</text><text x="400" y="532">¥62</text><text x="500" y="532">35.3%</text><text x="600" y="532">四等奖 ¥200</text><text x="760" y="532">0.044%</text>
+  </g>
+</svg>
